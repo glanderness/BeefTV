@@ -191,7 +191,7 @@ func Compile(raw DirectorStageSpec, shotID string) CompiledStage {
 		shot = &fallback
 	}
 
-	camSpec := solveShotCamera(spec, *shot, 0)
+	camSpec := solveShotCamera(spec, *shot, 0, nil)
 
 	compiledCast := make([]CompiledCastMember, len(spec.Cast))
 	for i, c := range spec.Cast {
@@ -238,8 +238,9 @@ func CompileSequence(raw DirectorStageSpec, shotIDs []string) CompiledStage {
 	}
 	segments := make([]CompiledSequenceSegment, 0, len(selected))
 	cursor := 0.0
+	var prevCam *CameraSample
 	for _, sh := range selected {
-		cs := solveShotCamera(base.Spec, sh, cursor)
+		cs := solveShotCamera(base.Spec, sh, cursor, prevCam)
 		dur := cs.DurationSec
 		if dur <= 0 {
 			dur = DefaultDurationSec
@@ -251,6 +252,8 @@ func CompileSequence(raw DirectorStageSpec, shotIDs []string) CompiledStage {
 			EndSec:   round3(cursor + dur),
 			Compiled: cs,
 		})
+		endCopy := cs.EndCam
+		prevCam = &endCopy
 		cursor += dur
 	}
 	if len(segments) > 0 {
@@ -258,6 +261,7 @@ func CompileSequence(raw DirectorStageSpec, shotIDs []string) CompiledStage {
 	}
 	base.Sequence = segments
 	base.TotalDurationSec = round3(cursor)
+	base.Warnings = append(base.Warnings, inspectSequenceContinuity(base.Spec, base.Cast, segments, base.Warnings)...)
 	return base
 }
 
@@ -421,7 +425,7 @@ func actorTravelDirXZ(actor CastMember, hasSubject bool) (float64, float64) {
 	return 0, -1
 }
 
-func solveShotCamera(spec DirectorStageSpec, shot DirectorShot, timeOffsetSec float64) CompiledShot {
+func solveShotCamera(spec DirectorStageSpec, shot DirectorShot, timeOffsetSec float64, prevCam *CameraSample) CompiledShot {
 	fov := focalToFOVDeg(shot.FocalLengthMm)
 	requestedID := strings.TrimSpace(shot.SubjectID)
 	subject, hasExplicitActor := findCastMember(spec.Cast, requestedID)
@@ -507,10 +511,46 @@ func solveShotCamera(spec DirectorStageSpec, shot DirectorShot, timeOffsetSec fl
 		subjStartPos = SampleActorAtTime(subject, timeOffsetSec)
 		subjectHeight = ActorHeightForPreset(subject.BodyPreset)
 		baseTarget = targetForShotSize(subjStartPos, subjectHeight, shot.ShotSize)
-		subjectYaw = resolveActorYaw(subject, spec.Cast, Vec3{subjStartPos[0], subjectHeight * 0.8, subjStartPos[2] + 3.0})
+		liveCast := make([]CastMember, len(spec.Cast))
+		for i, a := range spec.Cast {
+			a.Position = SampleActorAtTime(a, timeOffsetSec)
+			liveCast[i] = a
+		}
+		subjLive := subject
+		subjLive.Position = subjStartPos
+		subjectYaw = resolveActorYaw(subjLive, liveCast, Vec3{subjStartPos[0], subjectHeight * 0.8, subjStartPos[2] + 3.0})
+		// In multi-shot sequences with 2+ actors, enforce the 180-degree Line-of-Action half-plane
+		// so cutting from a 2-shot to a single-subject shot never teleports across the axis.
+		if prevCam != nil && hasExplicitActor && len(liveCast) >= 2 &&
+			shot.CameraOverride == nil &&
+			shot.Angle != "over_shoulder" && shot.Angle != "bird_eye" &&
+			shot.Angle != "rear_chase" && shot.Angle != "low_side_track" &&
+			shot.CameraMove != "rear_chase" && shot.CameraMove != "low_side_track" {
+			var otherPos Vec3
+			hasOther := false
+			for _, a := range liveCast {
+				if a.ID != subject.ID {
+					otherPos = a.Position
+					hasOther = true
+					break
+				}
+			}
+			if hasOther {
+				subjectYaw = preserveAxisHalfPlaneYaw(subjStartPos, otherPos, subjectYaw, prevCam.Position)
+			}
+		}
 		distance = distanceForShotSize(shot.ShotSize, subjectHeight, fov)
 	} else {
 		baseTarget = Vec3{0, 1.1, 0}
+	}
+
+	if hasSubject && shot.CameraOverride == nil && shot.Angle != "bird_eye" &&
+		shot.ShotSize != "close_up" && shot.ShotSize != "extreme_close_up" {
+		envTargetY, envDist := computeVerticalFramingEnvelope(
+			spec.Cast, subject, useGroupFraming, timeOffsetSec, shot.DurationSec, baseTarget[1], distance, fov,
+		)
+		baseTarget[1] = envTargetY
+		distance = envDist
 	}
 
 	subjForAngle := subject
@@ -886,6 +926,7 @@ func inspectCompiledFraming(spec DirectorStageSpec, activeShot DirectorShot, cas
 			Message:  "过肩镜头未指定前景遮挡角色 overShoulderActorId，已按默认正面构图解算。",
 		})
 	}
+	warnings = append(warnings, inspectShotHeadCropWarnings(activeShot, shot, cast, 0)...)
 	return warnings
 }
 

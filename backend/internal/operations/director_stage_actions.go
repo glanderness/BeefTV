@@ -440,6 +440,23 @@ func opDirectorStageInspect(ctx *Context, params json.RawMessage) (any, error) {
 		shotID = spec.ActiveShotID
 	}
 	compiled := director.Compile(spec, shotID)
+	if len(spec.Shots) >= 2 {
+		seqCompiled := director.CompileSequence(spec, nil)
+		seen := make(map[string]bool, len(compiled.Warnings))
+		for _, w := range compiled.Warnings {
+			seen[w.Code+"|"+w.ActorID+"|"+w.Message] = true
+		}
+		for _, w := range seqCompiled.Warnings {
+			if w.Code != "axis_180_crossed" && w.Code != "subject_head_cropped" {
+				continue
+			}
+			key := w.Code + "|" + w.ActorID + "|" + w.Message
+			if !seen[key] {
+				seen[key] = true
+				compiled.Warnings = append(compiled.Warnings, w)
+			}
+		}
+	}
 	prompts := director.BuildShotPrompts(spec, shotID)
 
 	if ctx.CanvasUIBridge != nil {

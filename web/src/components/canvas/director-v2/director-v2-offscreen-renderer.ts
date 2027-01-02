@@ -302,6 +302,20 @@ export async function renderDirectorExportAssets(options: {
         });
 
         const cam = new THREE.PerspectiveCamera(compiled.activeShot.fovDeg, width / height, 0.1, 150);
+        const occluderWalls: Array<{ obj: import("three").Object3D; box: import("three").Box3 }> = [];
+        stageGroup.updateMatrixWorld(true);
+        stageGroup.traverse((child) => {
+            if (child.userData?.cullWhenBlockingCamera) {
+                const box = new THREE.Box3().setFromObject(child);
+                if (!box.isEmpty()) occluderWalls.push({ obj: child, box });
+            }
+        });
+        const camPosV = new THREE.Vector3();
+        const camTgtV = new THREE.Vector3();
+        const rayDirV = new THREE.Vector3();
+        const hitV = new THREE.Vector3();
+        const ray = new THREE.Ray();
+        const expandedBox = new THREE.Box3();
         const renderAt = (tSec: number) => {
             const sample = sampleCameraAtSequenceTime(compiled, tSec);
             cam.fov = sample.fovDeg;
@@ -309,9 +323,28 @@ export async function renderDirectorExportAssets(options: {
             cam.position.set(...sample.position);
             cam.lookAt(...sample.target);
             cam.rotation.z += (sample.rollDeg * Math.PI) / 180;
+            if (occluderWalls.length > 0) {
+                camPosV.set(...sample.position);
+                camTgtV.set(...sample.target);
+                rayDirV.subVectors(camTgtV, camPosV);
+                const camToTargetDist = rayDirV.length();
+                if (camToTargetDist > 0.1) rayDirV.divideScalar(camToTargetDist);
+                ray.set(camPosV, rayDirV);
+                for (const wall of occluderWalls) {
+                    expandedBox.copy(wall.box).expandByScalar(0.45);
+                    let blocks = expandedBox.containsPoint(camPosV);
+                    if (!blocks && camToTargetDist > 0.6) {
+                        const hit = ray.intersectBox(wall.box, hitV);
+                        if (hit && hit.distanceTo(camPosV) < camToTargetDist - 0.4) {
+                            blocks = true;
+                        }
+                    }
+                    wall.obj.visible = !blocks;
+                }
+            }
             for (const actor of compiled.cast) {
                 const mesh = actorMeshes.get(actor.id);
-                if (mesh) applyActorFramePose(mesh, sampleActorAtTime(actor, tSec));
+                if (mesh) applyActorFramePose(mesh, sampleActorAtTime(actor, tSec, compiled.cast));
             }
             renderer.render(scene, cam);
         };
@@ -553,7 +586,7 @@ export async function runOffscreenDirectorRender(payload: DirectorRenderCommandP
         );
         compiled.cast.forEach((actor, idx) => {
             const mesh = builtInspectActors[idx];
-            applyActorFramePose(mesh, sampleActorAtTime(actor, 0));
+            applyActorFramePose(mesh, sampleActorAtTime(actor, 0, compiled.cast));
             scene.add(mesh);
         });
 

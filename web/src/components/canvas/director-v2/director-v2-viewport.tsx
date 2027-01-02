@@ -332,12 +332,12 @@ export function DirectorV2Viewport({
                 for (const actor of cur.compiled.cast) {
                     const mesh = runtimeRef.current.actorMeshes.get(actor.id);
                     if (!mesh) continue;
-                    applyActorFramePose(mesh, sampleActorAtTime(actor, tSec), badgeLookPos);
+                    applyActorFramePose(mesh, sampleActorAtTime(actor, tSec, cur.compiled.cast), badgeLookPos);
                     const isSel = actor.id === cur.selectedActorId;
                     const isDragged = actor.id === dragRef.current.actorId;
                     const isHovered = actor.id === hoveredActorIdRef.current;
                     mesh.scale.setScalar(isDragged ? 1.05 : isSel ? 1.03 : 1.0);
-                    mesh.position.y = isDragged ? 0.03 : 0;
+                    if (isDragged) mesh.position.y = Math.max(0.03, mesh.position.y + 0.03);
                     const ring = mesh.getObjectByName("actor_floor_ring") as import("three").Mesh | undefined;
                     const halo = mesh.getObjectByName("actor_floor_halo") as import("three").Mesh | undefined;
                     if (ring && ring.material && "opacity" in ring.material) {
@@ -483,7 +483,7 @@ export function DirectorV2Viewport({
                         camera.rotation.z += (sample.rollDeg * Math.PI) / 180;
                         for (const actor of cur.compiled.cast) {
                             const mesh = runtimeRef.current.actorMeshes.get(actor.id);
-                            if (mesh) applyActorFramePose(mesh, sampleActorAtTime(actor, tSec));
+                            if (mesh) applyActorFramePose(mesh, sampleActorAtTime(actor, tSec, cur.compiled.cast));
                         }
                         renderer.render(scene, camera);
                         tctx.drawImage(renderer.domElement, 0, 0, 192, 108);

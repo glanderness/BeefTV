@@ -300,4 +300,131 @@ describe("director-v2 compiler", () => {
         expect(Number.isFinite(ekf.endCam.position[0])).toBe(true);
         expect(Number.isFinite(ekf.endCam.fovDeg)).toBe(true);
     });
+
+    test("enforces 180-degree half-plane continuity, dynamic actor facing, Cinemachine jump framing, and upright fpv_dive", () => {
+        const spec = normalizeDirectorStageSpec({
+            ...defaultStageSpec("连贯轴线与动态朝向回归"),
+            cast: [
+                {
+                    id: "hero",
+                    name: "主角",
+                    colorTag: "blue",
+                    position: [-1.8, 0, 0],
+                    facing: "actor:rival",
+                    pose: "fight_guard",
+                    waypoints: [
+                        { position: [-0.7, 0, 0], startSec: 0, endSec: 4 },
+                        { position: [0.4, 0, 0], startSec: 4, endSec: 7.5, peakHeightM: 1.45 },
+                        { position: [-0.6, 0, 0], startSec: 8, endSec: 11 },
+                    ],
+                },
+                {
+                    id: "rival",
+                    name: "对手",
+                    colorTag: "red",
+                    position: [1.8, 0, 0],
+                    facing: "actor:hero",
+                    pose: "fight_guard",
+                    waypoints: [
+                        { position: [0.8, 0, 0], startSec: 0, endSec: 4 },
+                        { position: [1.0, 0, 0], startSec: 4, endSec: 7.5 },
+                    ],
+                },
+            ],
+            shots: [
+                { id: "s1", name: "俯冲建立", durationSec: 4, shotSize: "wide", angle: "eye_level", cameraMove: "fpv_dive", focalLengthMm: 28 },
+                { id: "s2", name: "环绕腾空", durationSec: 4, shotSize: "full", angle: "eye_level", cameraMove: "orbit_360", focalLengthMm: 35 },
+                { id: "s3", name: "甩镜近战", durationSec: 3, shotSize: "medium", angle: "eye_level", cameraMove: "whip_pan", focalLengthMm: 45 },
+                { id: "s4", name: "主角变焦", durationSec: 4, shotSize: "medium_close", angle: "eye_level", subjectId: "hero", cameraMove: "dolly_zoom", focalLengthMm: 50 },
+            ],
+        });
+
+        const seq = compileDirectorSequence(spec);
+        expect(seq.sequence).toHaveLength(4);
+
+        // 1. fpv_dive starts & ends strictly upright (roll === 0), mid-arc bank <= 4 deg.
+        const s1 = seq.sequence![0].compiled;
+        expect(s1.startCam.rollDeg).toBe(0);
+        expect(s1.endCam.rollDeg).toBe(0);
+        expect(Math.abs(s1.midCam.rollDeg)).toBeLessThanOrEqual(4);
+
+        // 2. Dynamic actor:rival facing never flips backwards (-90 deg) when stepping back left!
+        const heroBackstep = sampleActorAtTime(seq.cast[0], 9.5, seq.cast);
+        const heroSettled = sampleActorAtTime(seq.cast[0], 12.0, seq.cast);
+        expect(heroBackstep.yawDeg).toBeGreaterThan(60);
+        expect(heroSettled.yawDeg).toBeGreaterThan(60);
+
+        // 3. Cinemachine vertical bounding box raises targetY & pulls back so jumping actor stays framed.
+        const s2 = seq.sequence![1].compiled;
+        expect(s2.startCam.target[1]).toBeGreaterThan(1.5);
+        expect(s2.startCam.position[2]).toBeGreaterThan(4.5);
+
+        // 4. whip_pan moves immediately without static empty-wall hold and settles by midpoint.
+        const s3 = seq.sequence![2].compiled;
+        expect(s3.samples[0].target[0]).not.toBe(s3.samples[3].target[0]);
+        expect(Math.abs(s3.midCam.target[0] - s3.endCam.target[0])).toBeLessThan(0.05);
+
+        // 5. 180-degree half-plane preserved on s4 single-subject cut (stays on +Z side, no axis_180_crossed warning).
+        const s4 = seq.sequence![3].compiled;
+        expect(s4.startCam.position[2]).toBeGreaterThan(0.4);
+        expect(seq.warnings.some((w) => w.code === "axis_180_crossed")).toBe(false);
+
+        // 6. Explicit opposite-side override emits axis_180_crossed warning.
+        const crossed = compileDirectorSequence({
+            ...spec,
+            shots: spec.shots.map((sh) =>
+                sh.id === "s4"
+                    ? { ...sh, cameraOverride: { position: [-0.6, 1.4, -3.5], target: [-0.6, 1.3, 0], fovDeg: 40 } }
+                    : sh,
+            ),
+        });
+        expect(crossed.warnings.some((w) => w.code === "axis_180_crossed")).toBe(true);
+    });
+
+    test("scopes subject_head_cropped (no OTS/off-screen false positives), checks segment 2+, and matches actor:Name parity", () => {
+        // 1. OTS foreground actor & off-screen bystander must not falsely trigger subject_head_cropped.
+        const otsSpec = defaultStageSpec("过肩不误报");
+        otsSpec.cast = [
+            { id: "a1", name: "主讲", colorTag: "blue", bodyPreset: "standard_male", position: [0, 0, -2], facing: "actor: 前景肩 ", pose: "stand" },
+            { id: "a2", name: "前景肩", colorTag: "red", bodyPreset: "standard_male", position: [0, 0, 0], facing: "actor:a1", pose: "stand" },
+        ];
+        otsSpec.shots = [
+            { id: "s1", name: "过肩", durationSec: 4, shotSize: "medium", angle: "over_shoulder", subjectId: "a1", overShoulderActorId: "a2", cameraMove: "static", focalLengthMm: 50 },
+        ];
+        const otsOut = compileDirectorStage(otsSpec, "s1");
+        expect(otsOut.warnings.some((w) => w.code === "subject_head_cropped")).toBe(false);
+        // Verify actor:Name trim parity in resolveActorYaw (a1 faces +Z toward a2 at [0,0,0] -> yaw ~ 0 deg).
+        expect(Math.abs(otsOut.cast[0].yawDeg)).toBeLessThan(1);
+
+        // 2. Segment 2 explicit tight override cropping a jumping actor emits subject_head_cropped.
+        const seqSpec = defaultStageSpec("二镜切头检出");
+        seqSpec.cast = [
+            {
+                id: "hero",
+                name: "武者",
+                colorTag: "blue",
+                bodyPreset: "standard_male",
+                position: [0, 0, 0],
+                facing: "camera",
+                pose: "fight",
+                waypoints: [{ position: [0, 0, 0], startSec: 3.0, endSec: 5.0, peakHeightM: 2.0 }],
+            },
+        ];
+        seqSpec.shots = [
+            { id: "s1", name: "起势", durationSec: 3, shotSize: "wide", angle: "eye_level", subjectId: "hero", cameraMove: "static", focalLengthMm: 35 },
+            {
+                id: "s2",
+                name: "紧框跳跃",
+                durationSec: 3,
+                shotSize: "medium",
+                angle: "eye_level",
+                subjectId: "hero",
+                cameraMove: "static",
+                focalLengthMm: 50,
+                cameraOverride: { position: [0, 1.2, 2.2], target: [0, 1.1, 0], fovDeg: 35 },
+            },
+        ];
+        const seqOut = compileDirectorSequence(seqSpec);
+        expect(seqOut.warnings.some((w) => w.code === "subject_head_cropped" && w.actorId === "hero")).toBe(true);
+    });
 });

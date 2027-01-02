@@ -1,4 +1,14 @@
-import { clampNum, finiteOr, normalizeKeyframeEasing, sampleCameraKeyframes, sampleCameraMoveFrame } from "./camera-motion";
+import {
+    clampNum,
+    computeVerticalFramingEnvelope,
+    finiteOr,
+    inspectSequenceAxisWarnings,
+    inspectShotHeadCropWarnings,
+    normalizeKeyframeEasing,
+    preserveAxisHalfPlaneDir,
+    sampleCameraKeyframes,
+    sampleCameraMoveFrame,
+} from "./camera-motion";
 import { angleLabel, COLOR_TAG_LABEL, moveLabel, poseLabel, shotSizeLabel, templateLabel } from "./presets";
 import type {
     CameraKeyframe,
@@ -320,10 +330,16 @@ function resolveActorYaw(actor: CastMember, cast: CastMember[], camPos: Vec3): n
         dx = 0;
         dz = -1;
     } else if (f.startsWith("actor:")) {
-        const other = cast.find((c) => c.id.toLowerCase() === f.slice(6));
-        if (other && other.id !== actor.id) {
+        const ref = f.slice(6).trim();
+        const other = ref
+            ? cast.find((c) => c.id !== actor.id && (c.id.toLowerCase() === ref || c.name.toLowerCase() === ref))
+            : undefined;
+        if (other) {
             dx = other.position[0] - actor.position[0];
             dz = other.position[2] - actor.position[2];
+        } else {
+            dx = camPos[0] - actor.position[0];
+            dz = camPos[2] - actor.position[2];
         }
     } else {
         dx = camPos[0] - actor.position[0];
@@ -350,7 +366,7 @@ function actorTravelDirXZ(actor?: CastMember): [number, number] {
     return [dx / len, dz / len];
 }
 
-function solveShotCamera(spec: DirectorStageSpec, shot: DirectorShot, timeOffsetSec = 0): CompiledShot {
+function solveShotCamera(spec: DirectorStageSpec, shot: DirectorShot, timeOffsetSec = 0, prevCam?: CameraSample): CompiledShot {
     const requestedId = (shot.subjectId || "").trim();
     const explicitActor = requestedId
         ? spec.cast.find((c) => c.id.toLowerCase() === requestedId.toLowerCase() || c.name.toLowerCase() === requestedId.toLowerCase())
@@ -433,9 +449,62 @@ function solveShotCamera(spec: DirectorStageSpec, shot: DirectorShot, timeOffset
         const tanHalfH = Math.max(0.28, tanHalfV * (16 / 9));
         const spanDist = (span * 0.5 + 0.55) / (0.76 * tanHalfH);
         dist = Math.max(shotDistanceForSize(shot.shotSize, subjHeight), spanDist);
+    } else if (subject) {
+        const liveCast: CastMember[] = spec.cast.map((a) => ({
+            ...a,
+            position: sampleActorAtTime({ ...a, heightM: actorHeightForPreset(a.bodyPreset), yawDeg: 0 }, timeOffsetSec).position,
+        }));
+        const subjLive = liveCast.find((a) => a.id === subject.id) || { ...subject, position: subjPos };
+        const faceYaw = resolveActorYaw(subjLive, liveCast, [subjPos[0], subjHeight * 0.8, subjPos[2] + 3]);
+        if (
+            prevCam &&
+            explicitActor &&
+            liveCast.length >= 2 &&
+            !shot.cameraOverride &&
+            shot.angle !== "over_shoulder" &&
+            shot.angle !== "bird_eye" &&
+            shot.angle !== "rear_chase" &&
+            shot.angle !== "low_side_track" &&
+            shot.cameraMove !== "rear_chase" &&
+            shot.cameraMove !== "low_side_track"
+        ) {
+            const other = liveCast.find((a) => a.id !== subject.id);
+            if (other) {
+                [camDirX, camDirZ] = preserveAxisHalfPlaneDir(subjPos, other.position, faceYaw, prevCam.position);
+            }
+        }
     }
 
-    const targetY = subjPos[1] + subjHeight * (shot.shotSize.includes("close") ? 0.88 : 0.74);
+    let targetY = subjPos[1] + subjHeight * (shot.shotSize.includes("close") ? 0.88 : 0.74);
+    if (subject && !shot.cameraOverride && shot.angle !== "bird_eye" && shot.shotSize !== "close_up" && shot.shotSize !== "extreme_close_up") {
+        const actorsToFrame = useGroupFraming ? spec.cast : [subject];
+        const shotDur = shot.durationSec > 0 ? shot.durationSec : DEFAULT_DURATION_SEC;
+        const shotEnd = timeOffsetSec + shotDur;
+        let startMaxTop = -Infinity;
+        let minY = Infinity;
+        let maxTop = -Infinity;
+        for (const a of actorsToFrame) {
+            const h = actorHeightForPreset(a.bodyPreset);
+            const compiledStub: CompiledCastMember = { ...a, heightM: h, yawDeg: 0 };
+            const p0 = sampleActorAtTime(compiledStub, timeOffsetSec).position;
+            startMaxTop = Math.max(startMaxTop, p0[1] + h);
+            const sampleT = (t: number) => {
+                const pt = sampleActorAtTime(compiledStub, t).position;
+                minY = Math.min(minY, pt[1]);
+                maxTop = Math.max(maxTop, pt[1] + h);
+            };
+            for (let s = 0; s <= 4; s++) sampleT(timeOffsetSec + (s / 4) * shotDur);
+            for (const seg of actorSegments(a)) {
+                const s = Number.isFinite(seg.startSec) ? seg.startSec : 0;
+                const e = Math.max(s + 0.2, Number.isFinite(seg.endSec) ? seg.endSec : s + 3);
+                const midT = (s + e) * 0.5;
+                if (midT >= timeOffsetSec && midT <= shotEnd) sampleT(midT);
+            }
+        }
+        const env = computeVerticalFramingEnvelope(startMaxTop, minY, maxTop, targetY, dist, fov);
+        targetY = env.targetY;
+        dist = env.dist;
+    }
     let target: Vec3 = [subjPos[0], targetY, subjPos[2]];
     let camPos: Vec3 = [subjPos[0] + camDirX * dist, targetY + 0.08, subjPos[2] + camDirZ * dist];
     let rollDeg = 0;
@@ -684,6 +753,17 @@ export function compileDirectorStage(raw: DirectorStageSpec, shotId?: string): C
         }
     }
 
+    warnings.push(
+        ...inspectShotHeadCropWarnings(
+            activeShot,
+            compiledShot,
+            compiledCast,
+            0,
+            (actor, tSec) => sampleActorAtTime(actor, tSec).position,
+            sampleCameraAtTime,
+        ),
+    );
+
     return {
         spec: { ...spec, cast: castCopy },
         cast: compiledCast,
@@ -707,11 +787,8 @@ function actorStridePhaseOffset(actorId: string): number {
     return (hash % 12) * 0.52;
 }
 
-export function sampleActorAtTime(actor: CompiledCastMember, timeSec: number): SampledActorPose {
+function sampleActorPositionAtTime(actor: CompiledCastMember, timeSec: number): { position: Vec3; travelYaw: number; isMoving: boolean; walkPhase: number } {
     const segs = actorSegments(actor);
-    if (!segs.length) {
-        return { position: actor.position, yawDeg: actor.yawDeg, isMoving: false, walkPhase: 0 };
-    }
     const phaseBase = actorStridePhaseOffset(actor.id);
     let prevPos: Vec3 = [actor.position[0], actor.elevationM || actor.position[1] || 0, actor.position[2]];
     let prevYaw = actor.yawDeg;
@@ -728,12 +805,12 @@ export function sampleActorAtTime(actor: CompiledCastMember, timeSec: number): S
         const isContinuous = actor.pose === "run" || (seg.style || "").trim().toLowerCase() === "linear" || peakH > 0;
 
         if (timeSec < startSec) {
-            return { position: prevPos, yawDeg: prevYaw, isMoving: false, walkPhase: phaseBase };
+            return { position: prevPos, travelYaw: actor.yawDeg, isMoving: false, walkPhase: phaseBase };
         }
         if (timeSec === startSec) {
             return {
                 position: prevPos,
-                yawDeg: isContinuous ? travelYaw : prevYaw,
+                travelYaw: isContinuous ? travelYaw : actor.yawDeg,
                 isMoving: isContinuous && movedDist > 0.05,
                 walkPhase: phaseBase,
             };
@@ -750,7 +827,7 @@ export function sampleActorAtTime(actor: CompiledCastMember, timeSec: number): S
             const cadence = actor.pose === "run" ? 5.2 : 3.2;
             return {
                 position: pos,
-                yawDeg: travelYaw,
+                travelYaw,
                 isMoving: movedDist > 0.05 || peakH > 0.1,
                 walkPhase: phaseBase + (timeSec - startSec) * Math.PI * cadence,
             };
@@ -758,7 +835,28 @@ export function sampleActorAtTime(actor: CompiledCastMember, timeSec: number): S
         prevPos = endPos;
         prevYaw = travelYaw;
     }
-    return { position: prevPos, yawDeg: prevYaw, isMoving: false, walkPhase: phaseBase };
+    return { position: prevPos, travelYaw: actor.yawDeg, isMoving: false, walkPhase: phaseBase };
+}
+
+export function sampleActorAtTime(actor: CompiledCastMember, timeSec: number, cast?: CompiledCastMember[]): SampledActorPose {
+    const sampled = sampleActorPositionAtTime(actor, timeSec);
+    let yawDeg = sampled.isMoving ? sampled.travelYaw : actor.yawDeg;
+    const f = (actor.facing || "").trim().toLowerCase();
+    if (cast && cast.length >= 2 && f) {
+        const ref = f.startsWith("actor:") ? f.slice(6).trim() : "";
+        if (ref) {
+            const other = cast.find((c) => c.id !== actor.id && (c.id.toLowerCase() === ref || c.name.toLowerCase() === ref));
+            if (other) {
+                const otherPos = sampleActorPositionAtTime(other, timeSec).position;
+                const dx = otherPos[0] - sampled.position[0];
+                const dz = otherPos[2] - sampled.position[2];
+                if (Math.hypot(dx, dz) > 0.05) {
+                    yawDeg = (Math.atan2(dx, dz) * 180) / Math.PI;
+                }
+            }
+        }
+    }
+    return { position: sampled.position, yawDeg, isMoving: sampled.isMoving, walkPhase: sampled.walkPhase };
 }
 
 export function sampleCameraAtTime(shot: CompiledShot, timeSec: number): CameraSample {
@@ -788,8 +886,9 @@ export function compileDirectorSequence(raw: DirectorStageSpec, shotIds?: string
     const ordered = chosen.length ? chosen : [base.spec.shots[0]];
     const sequence: CompiledSequenceSegment[] = [];
     let cursor = 0;
+    let prevCam: CameraSample | undefined;
     for (const s of ordered) {
-        const compiledShot = solveShotCamera(base.spec, s, cursor);
+        const compiledShot = solveShotCamera(base.spec, s, cursor, prevCam);
         const dur = compiledShot.durationSec || DEFAULT_DURATION_SEC;
         sequence.push({
             shotId: s.id,
@@ -798,13 +897,28 @@ export function compileDirectorSequence(raw: DirectorStageSpec, shotIds?: string
             endSec: +(cursor + dur).toFixed(3),
             compiled: compiledShot,
         });
+        prevCam = compiledShot.endCam;
         cursor += dur;
     }
+    const warnings = [
+        ...base.warnings,
+        ...inspectSequenceAxisWarnings(
+            ordered,
+            sequence,
+            (t) =>
+                base.cast.length >= 2 ? [sampleActorAtTime(base.cast[0], t).position, sampleActorAtTime(base.cast[1], t).position] : null,
+            base.cast,
+            base.warnings,
+            (actor, tSec) => sampleActorAtTime(actor, tSec).position,
+            sampleCameraAtTime,
+        ),
+    ];
     return {
         ...base,
         activeShot: sequence[0]?.compiled || base.activeShot,
         sequence,
         totalDurationSec: +cursor.toFixed(3),
+        warnings,
     };
 }
 

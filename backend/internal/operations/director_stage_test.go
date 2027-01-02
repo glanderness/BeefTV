@@ -596,3 +596,42 @@ func TestDirectorExportPackInheritsWorkspaceVideoDefaultAudio(t *testing.T) {
 		})
 	}
 }
+
+func TestDirectorStageInspectIncludesSequenceAxisWarnings(t *testing.T) {
+	dom := newDirectorTestDomain()
+	ctx := &Context{Context: context.Background(), UserID: "u1", Domain: dom}
+	spec := director.DefaultStageSpec("越轴检查")
+	spec.Cast = []director.CastMember{
+		{ID: "hero", Name: "主角", ColorTag: "blue", BodyPreset: "standard_male", Position: director.Vec3{-1.2, 0, 0}, Facing: "actor:rival"},
+		{ID: "rival", Name: "对手", ColorTag: "red", BodyPreset: "standard_male", Position: director.Vec3{1.2, 0, 0}, Facing: "actor:hero"},
+	}
+	spec.Shots = []director.DirectorShot{
+		{ID: "s1", Name: "镜1", DurationSec: 3, ShotSize: "medium", Angle: "eye_level", CameraMove: "static", FocalLengthMm: 35},
+		{ID: "s2", Name: "镜2", DurationSec: 3, ShotSize: "medium", Angle: "eye_level", SubjectID: "hero", CameraOverride: &director.CameraOverride{Position: director.Vec3{-1.0, 1.4, -3.5}, Target: director.Vec3{-1.0, 1.3, 0}, FOVDeg: 40}},
+	}
+	createOut, err := opDirectorStageCreate(ctx, json.RawMessage(`{"canvasId":"c1","title":"越轴检查","templateId":"street_alley","expectedRevision":1}`))
+	if err != nil {
+		t.Fatalf("stage.create failed: %v", err)
+	}
+	nodeID := createOut.(map[string]any)["nodeId"].(string)
+	specRaw, _ := json.Marshal(spec)
+	var specMap map[string]any
+	_ = json.Unmarshal(specRaw, &specMap)
+	dom.nodes[nodeID]["metadata"].(map[string]any)["directorStage"] = specMap
+
+	out, err := opDirectorStageInspect(ctx, json.RawMessage(`{"canvasId":"c1","nodeId":"`+nodeID+`"}`))
+	if err != nil {
+		t.Fatalf("stage.inspect failed: %v", err)
+	}
+	warnings, _ := out.(map[string]any)["warnings"].([]director.CompiledWarning)
+	foundAxis := false
+	for _, w := range warnings {
+		if w.Code == "axis_180_crossed" {
+			foundAxis = true
+			break
+		}
+	}
+	if !foundAxis {
+		t.Fatalf("expected director.stage.inspect to include axis_180_crossed warning, got %+v", warnings)
+	}
+}
