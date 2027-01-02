@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, Copy, Film, ImagePlus, Layers3, LoaderCircle, SlidersHorizontal } from "lucide-react";
+import { ChevronDown, Copy, Film, LoaderCircle } from "lucide-react";
 
 import { useCanvasNodeActions } from "@/components/canvas/canvas-node-action-context";
 import { Dropdown, type MenuItemType } from "@/components/ui/base/dropdown";
@@ -10,7 +10,6 @@ import {
     buildReverseCompileCacheKey,
     buildReverseDialectGroups,
     buildReversePromptResultTitle,
-    FACT_OUTPUT_MODE_OPTIONS,
     inferTargetDialectFamily,
     isTemplateOnlyReverseCompile,
     mergeReverseCompileCache,
@@ -34,16 +33,10 @@ type CanvasReversePromptBarProps = {
 export function CanvasReversePromptBar({ node, theme, projectId, readOnly = false, children }: CanvasReversePromptBarProps) {
     const state = node.metadata?.videoReversePrompt;
     const config = useEffectiveConfig();
-    const {
-        updateNode,
-        spawnReversePromptCloneGroup,
-        spawnReversePromptVideoNodes,
-        spawnReversePromptAnchorNodes,
-    } = useCanvasNodeActions();
+    const { updateNode, spawnReversePromptVideoNodes } = useCanvasNodeActions();
     const copyText = useCopyText();
     const { message } = useFeedback();
     const [compiling, setCompiling] = useState(false);
-    const [advancedOpen, setAdvancedOpen] = useState(false);
     const seqRef = useRef(0);
     const abortRef = useRef<AbortController | null>(null);
 
@@ -59,13 +52,8 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
     if (!state?.factIR) return <>{children}</>;
 
     const showTargetModel = state.outputMode === "video_prompt" || state.outputMode === "frame_and_video";
-    const showToggles = state.outputMode !== "fact_json";
     const partCount = state.compiled?.partCount ?? state.compiled?.parts?.length ?? 1;
     const canSpawnVideo = !readOnly && showTargetModel && Boolean(spawnReversePromptVideoNodes);
-    const canSpawnGroup = !readOnly && showTargetModel && Boolean(spawnReversePromptCloneGroup);
-    const hasAnchorFacts = (state.factIR.entities?.length ?? 0) > 0 || (state.factIR.locations?.length ?? 0) > 0;
-    const canSpawnAnchors = !readOnly && Boolean(spawnReversePromptAnchorNodes);
-    const hasReplacement = Boolean(state.replacementSubject?.trim() || state.replacementSetting?.trim());
     const sourceTitle = node.title.split(" · ")[0] || "视频";
     const activeModelLabel = dialectGroups.activeDisplayName || "视频";
 
@@ -73,13 +61,6 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
     const resolvedSpawnDisplayName = reverseTargetModelDisplayName(config, resolvedSpawnModel) || activeModelLabel;
     const activeDialectMatchesResolved =
         Boolean(resolvedSpawnModel) && inferTargetDialectFamily(resolvedSpawnModel) === dialectGroups.activeFamily;
-
-    const dialectSummary = targetModelBarSummary(state.targetModel, {
-        preserveComposition: state.preserveComposition,
-        hasReplacement,
-    });
-
-    const hasAdvancedControls = !readOnly && (showTargetModel || showToggles || canSpawnGroup || canSpawnAnchors);
 
     const recompile = async (patch: Partial<CanvasVideoReversePromptState>): Promise<CanvasNodeData | null> => {
         if (readOnly || !updateNode) return null;
@@ -195,9 +176,9 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
         void recompile({ targetModel: nextModel });
     };
 
-    const selectOutputMode = (nextMode: FactOutputMode) => {
+    const switchToVideoPrompt = (nextMode: FactOutputMode = "video_prompt") => {
         if (nextMode === state.outputMode) return;
-        void recompile({ outputMode: nextMode });
+        void recompile({ outputMode: nextMode, preserveComposition: false });
     };
 
     const moreMenuItems: MenuItemType[] = [];
@@ -242,32 +223,6 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
         });
     }
 
-    const toggleChip = (label: string, active: boolean, title: string, onClick: () => void) => (
-        <button
-            type="button"
-            disabled={readOnly || compiling}
-            aria-pressed={active}
-            title={title}
-            onClick={onClick}
-            className="h-6 rounded-[var(--r-sm)] border px-2 text-xs leading-none transition-colors disabled:opacity-50"
-            style={{
-                background: active ? theme.accent.primarySoft : "transparent",
-                borderColor: active ? theme.accent.primary : theme.node.edge,
-                color: active ? theme.accent.primary : theme.node.muted,
-            }}
-        >
-            {label}
-        </button>
-    );
-
-    const handleSpawnVideoNode = () => {
-        spawnReversePromptVideoNodes?.(node);
-    };
-
-    const handleSpawnGroup = () => {
-        spawnReversePromptCloneGroup?.(node);
-    };
-
     const moreTriggerLabel = !dialectGroups.activeInPrimaryTabs
         ? dialectGroups.activeDisplayName || "更多"
         : "更多";
@@ -277,16 +232,7 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
         onMouseDown: (event: React.MouseEvent) => event.stopPropagation(),
         onDoubleClick: (event: React.MouseEvent) => event.stopPropagation(),
         onWheel: (event: React.WheelEvent) => event.stopPropagation(),
-        onKeyDown: (event: React.KeyboardEvent) => {
-            if (event.key === "Escape") {
-                if (advancedOpen) {
-                    event.stopPropagation();
-                    setAdvancedOpen(false);
-                }
-                return;
-            }
-            event.stopPropagation();
-        },
+        onKeyDown: (event: React.KeyboardEvent) => event.stopPropagation(),
     };
 
     const ctaTargetLabel = activeDialectMatchesResolved ? activeModelLabel : resolvedSpawnDisplayName;
@@ -302,12 +248,12 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
     const primaryVideoCtaTitle = !resolvedSpawnModel
         ? "请先在设置中启用至少一个视频模型，或直接复制上方提示词"
         : activeDialectMatchesResolved
-          ? `按 ${activeModelLabel} 适配参数、连线与当前提示词创建视频节点`
-          : `当前未启用 ${activeModelLabel}，点击后将使用已启用的 ${resolvedSpawnDisplayName} 创建视频节点（也可直接复制上方 ${activeModelLabel} 提示词）`;
+          ? `按当前提示词与 ${activeModelLabel} 适配参数创建视频节点`
+          : `当前未启用 ${activeModelLabel}，点击后将使用已启用的 ${resolvedSpawnDisplayName} 创建视频节点（也可直接复制上方提示词）`;
 
     return (
         <div className="flex h-full w-full flex-col overflow-hidden">
-            {/* Top Bar: 1 clean row of target model tabs */}
+            {/* Top Bar: 1 clean row of target video model tabs */}
             <div
                 data-canvas-no-zoom
                 data-testid="canvas-reverse-prompt-bar"
@@ -328,7 +274,7 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
                                 ? "已缓存 · ¥0 秒切"
                                 : isTemplateOnlyReverseCompile({ ...state, targetModel: group.defaultValue })
                                   ? "规则模板 · ¥0"
-                                  : "按模型写法智能改写（首次约 ¥0.006，已缓存秒切）";
+                                  : "AI 改写适配，首次约 ¥0.006 并缓存";
                             return (
                                 <button
                                     key={group.spec.family}
@@ -337,7 +283,7 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
                                     aria-selected={active}
                                     disabled={readOnly || compiling}
                                     onClick={() => selectTargetModel(group.defaultValue)}
-                                    title={`${group.spec.shortName}（${tabHint}）· ${targetModelBarSummary(group.defaultValue, { preserveComposition: state.preserveComposition, hasReplacement })}${group.configured ? "" : "（当前未配置，可预览写法）"}`}
+                                    title={`${group.spec.shortName}（${tabHint}）· ${targetModelBarSummary(group.defaultValue)}${group.configured ? "" : "（当前未配置，可预览写法）"}`}
                                     className="inline-flex h-7 items-center rounded-[var(--r-sm)] border px-1.5 text-xs font-medium whitespace-nowrap transition-colors disabled:opacity-50"
                                     style={{
                                         background: active ? theme.accent.primarySoft : "transparent",
@@ -382,33 +328,21 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
                         </Dropdown>
                     </div>
                 ) : (
-                    <div
-                        role="tablist"
-                        aria-label="反推输出形态"
-                        className="flex min-w-0 flex-wrap items-center gap-1"
-                    >
-                        {FACT_OUTPUT_MODE_OPTIONS.map((item) => {
-                            const active = state.outputMode === item.value;
-                            return (
-                                <button
-                                    key={item.value}
-                                    type="button"
-                                    role="tab"
-                                    aria-selected={active}
-                                    disabled={readOnly || compiling}
-                                    onClick={() => selectOutputMode(item.value)}
-                                    title={item.description}
-                                    className="inline-flex h-7 items-center rounded-[var(--r-sm)] border px-1.5 text-xs font-medium whitespace-nowrap transition-colors disabled:opacity-50"
-                                    style={{
-                                        background: active ? theme.accent.primarySoft : "transparent",
-                                        borderColor: active ? theme.accent.primary : theme.node.edge,
-                                        color: active ? theme.accent.primary : theme.node.text,
-                                    }}
-                                >
-                                    {item.shortLabel}
-                                </button>
-                            );
-                        })}
+                    <div className="flex min-w-0 items-center gap-2">
+                        <span className="truncate text-xs" style={{ color: theme.node.muted }}>
+                            {(state.factIR.shots ?? []).length} 镜头反推结果
+                        </span>
+                        {!readOnly ? (
+                            <button
+                                type="button"
+                                disabled={compiling}
+                                onClick={() => switchToVideoPrompt("video_prompt")}
+                                className="inline-flex h-7 items-center rounded-[var(--r-sm)] border px-2 text-xs font-medium whitespace-nowrap transition-colors disabled:opacity-50"
+                                style={{ borderColor: theme.node.edge, color: theme.node.text }}
+                            >
+                                切回视频提示词
+                            </button>
+                        ) : null}
                     </div>
                 )}
 
@@ -421,160 +355,48 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
                 ) : null}
             </div>
 
-            {/* Middle Body: Prompt text gets the main space; data-canvas-wheel-scroll lets wheel scroll text cleanly */}
+            {/* Middle Body: Editable reverse-engineered prompt text */}
             <div data-canvas-wheel-scroll className="flex min-h-0 flex-1 flex-col overflow-hidden">
                 {children}
             </div>
 
-            {/* Bottom Footer: Primary "Spawn Adapted Video Node" CTA + quiet options & copy */}
+            {/* Bottom Footer: Primary "Spawn Video Node" CTA + Copy */}
             <div
                 data-canvas-no-zoom
                 data-testid="canvas-reverse-prompt-footer"
-                className="shrink-0 space-y-2 border-t px-3 py-2 text-xs"
+                className="flex shrink-0 items-center justify-between gap-2 border-t px-3 py-2 text-xs"
                 style={{ background: theme.node.panel, borderColor: theme.node.edge, color: theme.node.text }}
                 {...stopCanvasBubble}
             >
-                {hasAdvancedControls && advancedOpen ? (
-                    <div
-                        data-canvas-keyboard-scope
-                        data-testid="canvas-reverse-prompt-advanced"
-                        className="space-y-2 rounded-[var(--r-sm)] border px-2.5 py-2"
-                        style={{ borderColor: theme.node.edge, background: theme.spatial.surface }}
+                {canSpawnVideo ? (
+                    <button
+                        type="button"
+                        data-testid="reverse-prompt-spawn-video"
+                        disabled={compiling || !resolvedSpawnModel}
+                        onClick={() => spawnReversePromptVideoNodes?.(node)}
+                        className="inline-flex h-7 min-w-0 items-center gap-1.5 rounded-[var(--r-sm)] px-2.5 text-xs font-medium transition-opacity hover:opacity-90 disabled:opacity-50"
+                        style={{ background: theme.accent.primary, color: theme.accent.onPrimary }}
+                        title={primaryVideoCtaTitle}
                     >
-                        {showTargetModel ? (
-                            <div className="flex flex-wrap items-center gap-1">
-                                {FACT_OUTPUT_MODE_OPTIONS.map((item) => {
-                                    const active = state.outputMode === item.value;
-                                    return (
-                                        <button
-                                            key={item.value}
-                                            type="button"
-                                            disabled={readOnly || compiling}
-                                            aria-pressed={active}
-                                            onClick={() => selectOutputMode(item.value)}
-                                            className="h-6 rounded-[var(--r-sm)] border px-2 text-xs leading-none transition-colors disabled:opacity-50"
-                                            style={{
-                                                background: active ? theme.accent.primarySoft : "transparent",
-                                                borderColor: active ? theme.accent.primary : theme.node.edge,
-                                                color: active ? theme.accent.primary : theme.node.muted,
-                                            }}
-                                        >
-                                            {item.shortLabel}
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        ) : null}
+                        <Film className="size-3.5 shrink-0" />
+                        <span className="truncate">{primaryVideoCtaLabel}</span>
+                    </button>
+                ) : (
+                    <span className="text-xs leading-[18px]" style={{ color: theme.node.muted }}>
+                        {(state.factIR.shots ?? []).length} 镜头反推结果
+                    </span>
+                )}
 
-                        {showToggles ? (
-                            <div className="flex flex-wrap items-center gap-1">
-                                {toggleChip("负向", state.includeNegative, "自动补充无字幕、无水印等负向约束", () => void recompile({ includeNegative: !state.includeNegative }))}
-                                {toggleChip("音效与配乐", state.includeAudio, "保留提取到的音效与配乐描述；关闭后仅输出纯画面提示词", () => void recompile({ includeAudio: !state.includeAudio }))}
-                                {toggleChip("角色锁", state.separateLocks, "把角色、场景与风格拆成独立锁定块，便于核对", () => void recompile({ separateLocks: !state.separateLocks }))}
-                                {showTargetModel ? toggleChip("同机位首帧", Boolean(state.preserveComposition), "切为图生重绘首帧模式，开启后不再自动连入原视频直连", () => void recompile({ preserveComposition: !state.preserveComposition })) : null}
-                                {showTargetModel
-                                    ? toggleChip(
-                                          "AI 改写",
-                                          state.rewriteMode !== "template",
-                                          "开启后切新模型自动按该模型写法轻量改写（首次约 ¥0.006 并缓存，再次切换 ¥0 秒切）；关闭则始终 ¥0 套规则模板",
-                                          () => void recompile({ rewriteMode: state.rewriteMode === "template" ? "auto" : "template" }),
-                                      )
-                                    : null}
-                            </div>
-                        ) : null}
-
-                        {canSpawnGroup || canSpawnAnchors ? (
-                            <div className="flex flex-wrap items-center gap-1.5">
-                                {canSpawnGroup ? (
-                                    <button
-                                        type="button"
-                                        disabled={compiling}
-                                        onClick={handleSpawnGroup}
-                                        className="inline-flex h-6 items-center gap-1 rounded-[var(--r-sm)] border px-2 text-xs transition-opacity hover:opacity-85 disabled:opacity-50"
-                                        style={{ borderColor: theme.node.edge, color: theme.node.text }}
-                                        title="连同角色/场景锚点图和视频草稿一起搭成分组"
-                                    >
-                                        <Layers3 className="size-3" />
-                                        <span>搭好锚点分组</span>
-                                    </button>
-                                ) : null}
-                                {canSpawnAnchors ? (
-                                    <button
-                                        type="button"
-                                        disabled={compiling || !hasAnchorFacts}
-                                        onClick={() => spawnReversePromptAnchorNodes?.(node)}
-                                        className="inline-flex h-6 items-center gap-1 rounded-[var(--r-sm)] border px-2 text-xs transition-opacity hover:opacity-85 disabled:opacity-50"
-                                        style={{ borderColor: theme.node.edge, color: theme.node.text }}
-                                    >
-                                        <ImagePlus className="size-3" />
-                                        <span>仅建锚点图</span>
-                                    </button>
-                                ) : null}
-                            </div>
-                        ) : null}
-
-                        {showTargetModel ? (
-                            <div className="text-xs leading-[18px]" style={{ color: theme.node.muted }}>
-                                {dialectSummary}
-                            </div>
-                        ) : null}
-                    </div>
-                ) : null}
-
-                <div className="flex items-center justify-between gap-2">
-                    {canSpawnVideo ? (
-                        <button
-                            type="button"
-                            data-testid="reverse-prompt-spawn-video"
-                            disabled={compiling || !resolvedSpawnModel}
-                            onClick={handleSpawnVideoNode}
-                            className="inline-flex h-7 min-w-0 items-center gap-1.5 rounded-[var(--r-sm)] px-2.5 text-xs font-medium transition-opacity hover:opacity-90 disabled:opacity-50"
-                            style={{ background: theme.accent.primary, color: theme.accent.onPrimary }}
-                            title={primaryVideoCtaTitle}
-                        >
-                            <Film className="size-3.5 shrink-0" />
-                            <span className="truncate">{primaryVideoCtaLabel}</span>
-                        </button>
-                    ) : (
-                        <span className="text-xs leading-[18px]" style={{ color: theme.node.muted }}>
-                            {readOnly
-                                ? `${(state.factIR.shots ?? []).length} 镜头反推结果`
-                                : `${(state.factIR.shots ?? []).length} 镜头 · 点「视频提示词」可切回生片`}
-                        </span>
-                    )}
-
-                    <div className="flex shrink-0 items-center gap-1">
-                        {hasAdvancedControls ? (
-                            <button
-                                type="button"
-                                data-testid="reverse-prompt-advanced-toggle"
-                                aria-label="更多选项"
-                                aria-expanded={advancedOpen}
-                                aria-pressed={advancedOpen}
-                                onClick={() => setAdvancedOpen((prev) => !prev)}
-                                className="grid size-7 shrink-0 place-items-center rounded-[var(--r-sm)] border transition-colors"
-                                style={{
-                                    background: advancedOpen ? theme.accent.primary : "transparent",
-                                    borderColor: advancedOpen ? theme.accent.primary : theme.node.edge,
-                                    color: advancedOpen ? theme.accent.onPrimary : theme.node.text,
-                                }}
-                                title="输出形态、开关与锚点分组"
-                            >
-                                <SlidersHorizontal className="size-3.5" />
-                            </button>
-                        ) : null}
-                        <button
-                            type="button"
-                            aria-label="复制反推内容"
-                            title="复制反推内容"
-                            onClick={() => copyText(node.metadata?.content || "", "反推内容已复制")}
-                            className="grid size-7 shrink-0 place-items-center rounded-[var(--r-sm)] border transition-opacity hover:opacity-85"
-                            style={{ borderColor: theme.node.edge, color: theme.node.text }}
-                        >
-                            <Copy className="size-3.5" />
-                        </button>
-                    </div>
-                </div>
+                <button
+                    type="button"
+                    aria-label="复制反推内容"
+                    title="复制反推内容"
+                    onClick={() => copyText(node.metadata?.content || "", "反推内容已复制")}
+                    className="grid size-7 shrink-0 place-items-center rounded-[var(--r-sm)] border transition-opacity hover:opacity-85"
+                    style={{ borderColor: theme.node.edge, color: theme.node.text }}
+                >
+                    <Copy className="size-3.5" />
+                </button>
             </div>
         </div>
     );
