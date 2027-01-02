@@ -1,7 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
 import { nanoid } from "nanoid";
 
-import type { VideoReversePromptSubmitOptions } from "@/components/canvas/canvas-video-reverse-prompt-dialog";
 import { findAvailableGenerationGroupPosition } from "@/lib/canvas/canvas-generation-layout";
 import {
     buildAnchorDraftNodesFromReversePrompt,
@@ -10,12 +9,23 @@ import {
     buildReversePromptResultTitle,
 } from "@/lib/canvas/video-reverse-prompt";
 import { generationErrorMessage } from "@/lib/generation-error";
-import { analyzeMediaFacts } from "@/services/api/operations";
+import { analyzeMediaFacts, type FactOutputMode } from "@/services/api/operations";
 import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
 import type { AiConfig } from "@/stores/use-config-store";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData } from "@/types/canvas";
 import type { createCanvasMediaOperation } from "./canvas-media-operation";
 import { type FeedbackContextValue } from "@/components/ui/product/feedback";
+
+export type VideoReversePromptSubmitOptions = {
+    outputMode: FactOutputMode;
+    targetModel: string;
+    includeNegative: boolean;
+    includeAudio: boolean;
+    separateLocks: boolean;
+    preserveComposition?: boolean;
+    replacementSubject?: string;
+    replacementSetting?: string;
+};
 
 export type RunCanvasVideoReversePromptDeps = {
     projectId: string;
@@ -45,7 +55,7 @@ export async function runCanvasVideoReversePrompt(
 
     const resultId = nanoid();
     const gap = 96;
-    const resultWidth = 468;
+    const resultWidth = 480;
     const resultHeight = 440;
     const resultPosition = findAvailableGenerationGroupPosition(
         deps.nodesRef.current,
@@ -64,7 +74,7 @@ export async function runCanvasVideoReversePrompt(
             content: "",
             status: "loading",
             fontSize: 13,
-            processingLabel: "正在提取视频视听事实（FFmpeg + Omni）…",
+            processingLabel: "正在反推视频提示词…",
             generatedFromNodeId: node.id,
         },
     };
@@ -182,8 +192,8 @@ export function spawnCanvasVideoNodesFromReversePrompt(
     deps.pageUi.getState().setDialogNodeId(first.id);
     deps.message.success(
         built.nodes.length > 1
-            ? `已生成 ${built.nodes.length} 个分段视频节点，可直接逐段生成`
-            : "已生成下游视频节点，核对参数后即可开始生成",
+            ? `已生成 ${built.nodes.length} 个分段视频节点（如需参考原片，请先用「处理 → 视频裁剪 → 分段」切开原片后分别连入）`
+            : "已生成适配视频节点，核对参数后即可开始生成",
     );
 }
 
@@ -230,7 +240,7 @@ export function spawnCanvasCloneGroupFromReversePrompt(
     deps.pageUi.getState().setDialogNodeId(null);
     const previewTag = built.previewQuality ? `${built.previewQuality} ` : "";
     const partsSummary = built.anchorNodes.length > 0
-        ? `含 ${built.anchorNodes.length} 张锚点图 + ${built.videoNodes.length} 个${previewTag}视频草稿，连线已就绪`
-        : `含 ${built.videoNodes.length} 个${previewTag}视频草稿`;
-    deps.message.success(`已搭好复刻分组（${partsSummary}）— 点分组顶栏「运行」即可按顺序出片`);
+        ? `含 ${built.anchorNodes.length} 张锚点图 + ${built.videoNodes.length} 个 ${previewTag}视频草稿，连线已就绪`
+        : `含 ${built.videoNodes.length} 个 ${previewTag}视频草稿`;
+    deps.message.success(`已搭好生成分组（${partsSummary}），点分组顶栏「运行」即可按顺序出片`);
 }

@@ -13,12 +13,14 @@ import {
     buildAnchorDraftNodesFromReversePrompt,
     buildClonePipelineGroupFromReversePrompt,
     buildDownstreamVideoNodesFromReversePrompt,
+    buildReverseDialectGroups,
     buildReversePromptResultTitle,
     buildReverseTargetModelOptions,
     defaultReverseTargetModel,
     inferTargetDialectFamily,
     isWorldSwapReplacement,
     splitReplacementTarget,
+    targetModelBarSummary,
     targetModelDialectHint,
 } from "@/lib/canvas/video-reverse-prompt";
 import { collectRunnableRegionPlan } from "@/lib/canvas/canvas-region-runner";
@@ -667,4 +669,131 @@ test("buildVideoRemixToolbarTools keeps viral clone assistant first, promotes re
         "video-inpaint",
         "video-retake",
     ]);
+});
+
+test("buildReverseDialectGroups exposes 4 primary tabs, overflow dialects, sub-variants, and context-aware summaries", () => {
+    const channel = {
+        ...createModelChannel({ id: "official", name: "BeefTV 官方算力", enabled: true }),
+        models: [
+            "dreamina-seedance-2-5-260628",
+            "dreamina-seedance-2-5-flash",
+            "happywan-prime",
+            "happywan-lite",
+            "minimax-h3-beeftv",
+            "custom-video-x",
+        ],
+        modelProfiles: [
+            { model: "dreamina-seedance-2-5-260628", displayName: "Seedance 2.5", capability: "video" as const },
+            { model: "dreamina-seedance-2-5-flash", displayName: "Seedance 2.5 Flash", capability: "video" as const },
+            { model: "happywan-prime", displayName: "HappyWan Prime", capability: "video" as const },
+            { model: "happywan-lite", displayName: "HappyWan Lite", capability: "video" as const },
+            { model: "minimax-h3-beeftv", displayName: "MiniMax H3", capability: "video" as const },
+            { model: "custom-video-x", displayName: "Custom Video X", capability: "video" as const },
+        ],
+    };
+    const config = {
+        ...defaultConfig,
+        videoModel: "official::dreamina-seedance-2-5-260628",
+        channels: [channel],
+    };
+
+    const groups = buildReverseDialectGroups(config, "official::dreamina-seedance-2-5-flash");
+    expect(groups.primaryTabs.map((item) => item.spec.family)).toEqual([
+        "seedance-2.5",
+        "happywan",
+        "minimax-h3",
+        "kling-4.5",
+    ]);
+    expect(groups.overflowGroups.map((item) => item.spec.family)).toEqual(["wan-3.0", "seedance-2.0"]);
+    expect(groups.activeFamily).toBe("seedance-2.5");
+    expect(groups.activeInPrimaryTabs).toBe(true);
+    expect(groups.activeDisplayName).toBe("Seedance 2.5 Flash");
+    expect(groups.primaryTabs[0]?.defaultValue).toBe("official::dreamina-seedance-2-5-260628");
+    expect(groups.primaryTabs[0]?.variants.map((item) => item.label)).toEqual(["Seedance 2.5", "Seedance 2.5 Flash"]);
+    expect(groups.primaryTabs[1]?.defaultValue).toBe("official::happywan-prime");
+    expect(groups.primaryTabs[3]?.configured).toBe(false);
+    expect(groups.primaryTabs[3]?.defaultValue).toBe("kling-4.5-preview");
+    expect(groups.extraConfiguredOptions.map((item) => item.label)).toEqual(["Custom Video X"]);
+
+    const overflowActive = buildReverseDialectGroups(config, "wan-3.0");
+    expect(overflowActive.activeInPrimaryTabs).toBe(false);
+    expect(overflowActive.activeDisplayName).toBe("Wan 3.0");
+
+    expect(targetModelBarSummary("seedance-2.5", { hasReplacement: true })).toContain("仅画面");
+    expect(targetModelBarSummary("minimax-h3-beeftv", { hasReplacement: true })).toContain("参考生视频");
+    expect(targetModelBarSummary("minimax-h3-beeftv", { preserveComposition: true })).toContain("图生音画");
+    expect(targetModelBarSummary("kling-4.5-preview")).toContain("不连参考视频");
+});
+
+test("buildDownstreamVideoNodesFromReversePrompt preserves manual prompt edits and wires reference order", () => {
+    const src15s: CanvasNodeData = {
+        id: "src-15s",
+        type: CanvasNodeType.Video,
+        title: "带货原片",
+        position: { x: 0, y: 0 },
+        width: 240,
+        height: 426,
+        metadata: { status: "success", durationMs: 15_000, naturalWidth: 720, naturalHeight: 1280 },
+    };
+    const textNode: CanvasNodeData = {
+        id: "rev-edit-1",
+        type: CanvasNodeType.Text,
+        title: "带货原片 · 视频提示词 (Seedance 2.5)",
+        position: { x: 340, y: 0 },
+        width: 480,
+        height: 440,
+        metadata: {
+            status: "success",
+            content: "用户手动改过的新提示词：0-5s 展示桂花蜂蜜礼盒，台词更自然。",
+            videoReversePrompt: {
+                sourceNodeId: "src-15s",
+                factIR: { ...sampleFactIR, mediaMeta: { ...sampleFactIR.mediaMeta, durationSec: 15, analyzedSec: 15 } },
+                outputMode: "video_prompt",
+                targetModel: "beeftv::seedance-2.5",
+                targetFamily: "seedance-2.5",
+                includeNegative: true,
+                includeAudio: true,
+                separateLocks: true,
+                compiled: {
+                    outputMode: "video_prompt",
+                    targetFamily: "seedance-2.5",
+                    maxClipSec: 30,
+                    partCount: 1,
+                    text: "旧的自动编译提示词",
+                    parts: [{ partIndex: 1, startSec: 0, endSec: 15, prompt: "旧的自动编译提示词" }],
+                },
+            },
+        },
+    };
+    const built = buildDownstreamVideoNodesFromReversePrompt(textNode, workspaceConfig, [src15s, textNode]);
+    expect(built).not.toBeNull();
+    expect(built!.nodes).toHaveLength(1);
+    expect(built!.nodes[0]!.metadata?.prompt).toBe("用户手动改过的新提示词：0-5s 展示桂花蜂蜜礼盒，台词更自然。");
+    expect(built!.nodes[0]!.metadata?.videoReferenceOrder).toEqual(["src-15s"]);
+
+    // In frame_and_video mode, compiled.text includes both frame + video sections; keep parts[0].prompt intact.
+    const dualNode: CanvasNodeData = {
+        ...textNode,
+        metadata: {
+            ...textNode.metadata,
+            content: "【首帧静态图提示词】\n自定义首帧图\n\n【动态视频提示词】\n手动改动后的全文",
+            videoReversePrompt: {
+                ...textNode.metadata!.videoReversePrompt!,
+                outputMode: "frame_and_video",
+                compiled: {
+                    outputMode: "frame_and_video",
+                    targetFamily: "seedance-2.5",
+                    maxClipSec: 30,
+                    partCount: 1,
+                    text: "【首帧静态图提示词】\n旧首帧图\n\n【动态视频提示词】\n纯动态视频提示词",
+                    framePrompt: "旧首帧图",
+                    videoPrompt: "纯动态视频提示词",
+                    parts: [{ partIndex: 1, startSec: 0, endSec: 15, prompt: "纯动态视频提示词" }],
+                },
+            },
+        },
+    };
+    const dualBuilt = buildDownstreamVideoNodesFromReversePrompt(dualNode, workspaceConfig, [src15s, dualNode]);
+    expect(dualBuilt).not.toBeNull();
+    expect(dualBuilt!.nodes[0]!.metadata?.prompt).toBe("纯动态视频提示词");
 });

@@ -379,25 +379,8 @@ function TextContent({ node, theme, projectId, readOnly, isEditingContent, texta
     const hasReversePromptBar = Boolean(node.metadata?.videoReversePrompt?.factIR);
     const isStyleBoard = node.metadata?.workflowKind === "styleboard";
 
-    return (
-        <div className={`flex h-full w-full flex-col overflow-hidden ${hasReversePromptBar ? "pt-0" : isStyleBoard ? "pt-4" : "pt-10"}`}>
-            {hasReversePromptBar ? <CanvasReversePromptBar node={node} theme={theme} projectId={projectId} readOnly={readOnly} /> : null}
-            {isStyleBoard ? (
-                <div className="mb-2 flex shrink-0 items-center gap-1.5 px-4">
-                    <span
-                        className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[var(--fs-label)] font-medium leading-4"
-                        style={{
-                            borderColor: theme.toolbar.border,
-                            background: theme.toolbar.panel,
-                            color: theme.node.muted,
-                        }}
-                    >
-                        <Palette className="size-3 shrink-0" aria-hidden="true" />
-                        <span>{l("全画布自动生效 · 无需连线", "Applies to entire canvas · No wiring needed")}</span>
-                    </span>
-                </div>
-            ) : null}
-            <div className="min-h-0 flex-1 overflow-hidden">
+    const textBody = (
+        <div className="min-h-0 flex-1 overflow-hidden">
             {isEditingContent ? (
                 <CanvasResourceMentionTextarea
                     ref={textareaRef}
@@ -427,7 +410,35 @@ function TextContent({ node, theme, projectId, readOnly, isEditingContent, texta
                     {node.metadata.content}
                 </div>
             ) : <EmptyTextNodeContent theme={theme} />}
-            </div>
+        </div>
+    );
+
+    if (hasReversePromptBar) {
+        return (
+            <CanvasReversePromptBar node={node} theme={theme} projectId={projectId} readOnly={readOnly}>
+                {textBody}
+            </CanvasReversePromptBar>
+        );
+    }
+
+    return (
+        <div className={`flex h-full w-full flex-col overflow-hidden ${isStyleBoard ? "pt-4" : "pt-10"}`}>
+            {isStyleBoard ? (
+                <div className="mb-2 flex shrink-0 items-center gap-1.5 px-4">
+                    <span
+                        className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[var(--fs-label)] font-medium leading-4"
+                        style={{
+                            borderColor: theme.toolbar.border,
+                            background: theme.toolbar.panel,
+                            color: theme.node.muted,
+                        }}
+                    >
+                        <Palette className="size-3 shrink-0" aria-hidden="true" />
+                        <span>{l("全画布自动生效 · 无需连线", "Applies to entire canvas · No wiring needed")}</span>
+                    </span>
+                </div>
+            ) : null}
+            {textBody}
         </div>
     );
 }

@@ -64,14 +64,90 @@ export type ReverseTargetModelOption = {
     configured: boolean;
 };
 
-const CANONICAL_TARGET_PRESETS: ReadonlyArray<{ value: string; label: string; dialectFamily: string }> = [
-    { value: "seedance-2.5", label: "Seedance 2.5（30s 时间戳分镜）", dialectFamily: "seedance-2.5" },
-    { value: "seedance-2.0", label: "Seedance 2.0（去时间戳 · 15s 自动分段）", dialectFamily: "seedance-2.0" },
-    { value: "happywan", label: "HappyWan（45s 元素替换 / 风格迁移）", dialectFamily: "happywan" },
-    { value: "minimax-h3-beeftv", label: "MiniMax H3（15s Ref2VA / I2VA 音画同出）", dialectFamily: "minimax-h3" },
-    { value: "kling-4.5-preview", label: "Kling 4.5（45s 借壳重拍 · 仅图文/首尾帧）", dialectFamily: "kling-4.5" },
-    { value: "wan-3.0", label: "Wan 3.0（15s 连贯动作）", dialectFamily: "wan-3.0" },
+export type ReverseDialectSpec = {
+    family: string;
+    shortName: string;
+    compactTag: string;
+    presetValue: string;
+    presetLabel: string;
+    primaryTab: boolean;
+};
+
+export const REVERSE_DIALECT_SPECS: readonly ReverseDialectSpec[] = [
+    {
+        family: "seedance-2.5",
+        shortName: "Seedance 2.5",
+        compactTag: "30s 整数秒分镜",
+        presetValue: "seedance-2.5",
+        presetLabel: "Seedance 2.5（30s 时间戳分镜）",
+        primaryTab: true,
+    },
+    {
+        family: "happywan",
+        shortName: "HappyWan",
+        compactTag: "45s 换人/换景",
+        presetValue: "happywan",
+        presetLabel: "HappyWan（45s 元素替换 / 风格迁移）",
+        primaryTab: true,
+    },
+    {
+        family: "minimax-h3",
+        shortName: "MiniMax H3",
+        compactTag: "15s 英文音画",
+        presetValue: "minimax-h3-beeftv",
+        presetLabel: "MiniMax H3（15s Ref2VA / I2VA 音画同出）",
+        primaryTab: true,
+    },
+    {
+        family: "kling-4.5",
+        shortName: "Kling 4.5",
+        compactTag: "45s 首尾帧重拍",
+        presetValue: "kling-4.5-preview",
+        presetLabel: "Kling 4.5（45s 借壳重拍 · 仅图文/首尾帧）",
+        primaryTab: true,
+    },
+    {
+        family: "wan-3.0",
+        shortName: "Wan 3.0",
+        compactTag: "15s 连贯动作",
+        presetValue: "wan-3.0",
+        presetLabel: "Wan 3.0（15s 连贯动作）",
+        primaryTab: false,
+    },
+    {
+        family: "seedance-2.0",
+        shortName: "Seedance 2.0",
+        compactTag: "15s 无时间码",
+        presetValue: "seedance-2.0",
+        presetLabel: "Seedance 2.0（去时间戳 · 15s 自动分段）",
+        primaryTab: false,
+    },
 ];
+
+export type ReverseDialectTabGroup = {
+    spec: ReverseDialectSpec;
+    configured: boolean;
+    defaultValue: string;
+    variants: ReverseTargetModelOption[];
+};
+
+export type ReverseDialectGroupsResult = {
+    groups: ReverseDialectTabGroup[];
+    primaryTabs: ReverseDialectTabGroup[];
+    overflowGroups: ReverseDialectTabGroup[];
+    extraConfiguredOptions: ReverseTargetModelOption[];
+    allVariants: ReverseTargetModelOption[];
+    activeFamily: string;
+    activeInPrimaryTabs: boolean;
+    activeDisplayName: string;
+};
+
+const CANONICAL_TARGET_PRESETS: ReadonlyArray<{ value: string; label: string; dialectFamily: string }> =
+    REVERSE_DIALECT_SPECS.map((spec) => ({
+        value: spec.presetValue,
+        label: spec.presetLabel,
+        dialectFamily: spec.family,
+    }));
 
 export function inferTargetDialectFamily(rawModel: string): string {
     const lower = modelOptionName(rawModel || "").trim().toLowerCase();
@@ -108,6 +184,83 @@ export function targetModelDialectHint(rawModel: string): string {
         default:
             return "输出结构清晰、去冗余的通用视频生成提示词，可按需一键切换其他模型方言。";
     }
+}
+
+export function targetModelBarSummary(
+    rawModel: string,
+    opts?: { preserveComposition?: boolean; hasReplacement?: boolean },
+): string {
+    const preserve = Boolean(opts?.preserveComposition);
+    const replacing = Boolean(opts?.hasReplacement);
+    switch (inferTargetDialectFamily(rawModel)) {
+        case "seedance-2.5":
+            if (preserve) return "30s 整数秒分镜 · 同机位重绘首帧模式，建组不自动连入原视频";
+            if (replacing) return "30s 全能参考 · 建组自动连原片，换品默认切「仅画面」防串音";
+            return "30s 整数秒分镜 · 建组自动连原片参考运镜，填替换目标可一键换主角/商品";
+        case "happywan":
+            if (preserve) return "45s 图生重绘模式 · 先锁首帧再出片，不自动连入原视频";
+            return "45s @视频1 指令 · 只换主角走元素替换，填新场景自动切全能参考";
+        case "minimax-h3":
+            if (preserve) return "15s 官方英文图生音画 · 先锁首帧再出片，不连参考视频";
+            if (replacing) return "15s 官方英文参考生视频 · 6 段式参考替换，超 14.8 秒自动按换场分段";
+            return "15s 官方英文结构 · 填替换目标自动切参考生视频，勾「同机位首帧」切图生视频";
+        case "kling-4.5":
+            return "45s 借壳重拍 · 纯图文与首尾帧写法，建组不连参考视频";
+        case "wan-3.0":
+            return "15s 连贯动作 · 主体运动与光影连续描述，超 15 秒自动分段";
+        case "seedance-2.0":
+            return "15s 连贯叙述 · 自动去除时间码，原片超 15 秒自动拆段";
+        case "kling-3.0":
+            return "15s 多镜分拍（Shot 1 / Shot 2）· 仅限自持 Key 或旧画布兼容";
+        default:
+            return "通用结构化提示词 · 点上方模型标签可 ¥0 切换对应写法";
+    }
+}
+
+function variantSortScore(option: ReverseTargetModelOption, preferredModel?: string): number {
+    if (preferredModel && option.value === preferredModel) return 0;
+    const bare = modelOptionName(option.value).toLowerCase();
+    if (bare.includes("flash") || bare.includes("lite") || bare.includes("mini") || bare.includes("fast")) return 2;
+    return 1;
+}
+
+export function buildReverseDialectGroups(config: AiConfig, currentTargetModel?: string): ReverseDialectGroupsResult {
+    const allOptions = buildReverseTargetModelOptions(config);
+    const configuredOptions = allOptions.filter((item) => item.configured);
+    const knownFamilies = new Set(REVERSE_DIALECT_SPECS.map((spec) => spec.family));
+    const currentTrimmed = (currentTargetModel || "").trim();
+    const activeFamily = inferTargetDialectFamily(currentTrimmed);
+
+    const groups: ReverseDialectTabGroup[] = REVERSE_DIALECT_SPECS.map((spec) => {
+        const variants = configuredOptions
+            .filter((item) => item.dialectFamily === spec.family)
+            .sort((a, b) => variantSortScore(a, config.videoModel) - variantSortScore(b, config.videoModel));
+        const configured = variants.length > 0;
+        const defaultValue = variants[0]?.value || spec.presetValue;
+        return {
+            spec,
+            configured,
+            defaultValue,
+            variants,
+        };
+    });
+
+    const primaryTabs = groups.filter((group) => group.spec.primaryTab);
+    const overflowGroups = groups.filter((group) => !group.spec.primaryTab);
+    const extraConfiguredOptions = configuredOptions.filter((item) => !knownFamilies.has(item.dialectFamily));
+    const activeInPrimaryTabs = primaryTabs.some((group) => group.spec.family === activeFamily);
+    const activeDisplayName = reverseTargetModelDisplayName(config, currentTrimmed) || currentTrimmed;
+
+    return {
+        groups,
+        primaryTabs,
+        overflowGroups,
+        extraConfiguredOptions,
+        allVariants: configuredOptions,
+        activeFamily,
+        activeInPrimaryTabs,
+        activeDisplayName,
+    };
 }
 
 export function reverseTargetModelDisplayName(config: AiConfig | null | undefined, rawModel?: string): string {
@@ -415,6 +568,11 @@ export function buildDownstreamVideoNodesFromReversePrompt(
               ];
     const parts = rawParts.filter((part) => part.prompt.trim().length > 0);
     if (parts.length === 0) return null;
+    const editedContent = (textNode.metadata?.content || "").trim();
+    const compiledText = (compiled?.text || "").trim();
+    if (state.outputMode === "video_prompt" && parts.length === 1 && editedContent && compiledText && editedContent !== compiledText) {
+        parts[0] = { ...parts[0]!, prompt: editedContent };
+    }
     const attachH3RefVideo =
         isH3 &&
         state.outputMode === "video_prompt" &&
@@ -497,6 +655,7 @@ export function buildDownstreamVideoNodesFromReversePrompt(
                 watermark: "false",
                 draft: "false",
                 ...(isReplaceElement ? { videoEditOperation: "replace_element" as const } : {}),
+                ...(attachSourceVideo && state.sourceNodeId ? { videoReferenceOrder: [state.sourceNodeId] } : {}),
                 ...(muteSourceForSwap && state.sourceNodeId ? { videoMutedNodeIds: [state.sourceNodeId] } : {}),
                 generatedFromNodeId: textNode.id,
             },
