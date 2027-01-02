@@ -398,3 +398,149 @@ func TestAdvancedCameraMovesKeyframesAndActorArcs(t *testing.T) {
 		t.Fatalf("NaN/Inf leaked past normalization: %+v", sanitized.ActiveShot.EndCam)
 	}
 }
+
+func TestContinuityAxisFramingAndDiffusionSafeMoves(t *testing.T) {
+	spec := DefaultStageSpec("连贯轴线与防切头回归")
+	spec.Cast = []CastMember{
+		{
+			ID: "hero", Name: "主角", ColorTag: "blue", BodyPreset: "standard_male",
+			Position: Vec3{-1.8, 0, 0}, Facing: "actor:rival", Pose: "fight_guard",
+			Waypoints: []CastMove{
+				{Position: Vec3{-0.7, 0, 0}, StartSec: 0, EndSec: 4},
+				{Position: Vec3{0.4, 0, 0}, StartSec: 4, EndSec: 7.5, PeakHeightM: 1.45},
+				{Position: Vec3{-0.6, 0, 0}, StartSec: 8, EndSec: 11},
+			},
+		},
+		{
+			ID: "rival", Name: "对手", ColorTag: "red", BodyPreset: "broad",
+			Position: Vec3{1.8, 0, 0}, Facing: "actor:hero", Pose: "fight_guard",
+			Waypoints: []CastMove{
+				{Position: Vec3{0.8, 0, 0}, StartSec: 0, EndSec: 4},
+				{Position: Vec3{1.0, 0, 0}, StartSec: 4, EndSec: 7.5},
+			},
+		},
+	}
+	spec.Shots = []DirectorShot{
+		{ID: "s1", Name: "俯冲建立", DurationSec: 4, ShotSize: "wide", Angle: "eye_level", CameraMove: "fpv_dive", FocalLengthMm: 28},
+		{ID: "s2", Name: "环绕腾空", DurationSec: 4, ShotSize: "full", Angle: "eye_level", CameraMove: "orbit_360", FocalLengthMm: 35},
+		{ID: "s3", Name: "甩镜近战", DurationSec: 3, ShotSize: "medium", Angle: "eye_level", CameraMove: "whip_pan", FocalLengthMm: 45},
+		{ID: "s4", Name: "主角变焦", DurationSec: 4, ShotSize: "medium_close", Angle: "eye_level", SubjectID: "hero", CameraMove: "dolly_zoom", FocalLengthMm: 50},
+	}
+
+	seq := CompileSequence(spec, nil)
+	if len(seq.Sequence) != 4 {
+		t.Fatalf("expected 4 sequence segments, got %d", len(seq.Sequence))
+	}
+
+	// 1. fpv_dive starts and ends strictly upright (roll == 0) with gentle <= 4 deg mid-arc bank.
+	s1 := seq.Sequence[0].Compiled
+	if s1.StartCam.RollDeg != 0 || s1.EndCam.RollDeg != 0 {
+		t.Fatalf("expected fpv_dive start/end roll == 0 for upright hero frame, got start=%v end=%v", s1.StartCam.RollDeg, s1.EndCam.RollDeg)
+	}
+	if math.Abs(s1.MidCam.RollDeg) > 4.0 {
+		t.Fatalf("expected fpv_dive mid-arc roll <= 4 deg, got %v", s1.MidCam.RollDeg)
+	}
+
+	// 2. Cinemachine vertical framing keeps jumping hero's head strictly inside frustum at jump peak.
+	s2 := seq.Sequence[1].Compiled
+	jumpPos := SampleActorAtTime(seq.Spec.Cast[0], 5.75)
+	headTop := Vec3{jumpPos[0], jumpPos[1] + ActorHeightForPreset("standard_male"), jumpPos[2]}
+	if ndcY := headTopNdcY(s2.MidCam, headTop); ndcY > 0.95 {
+		t.Fatalf("expected jumping actor head strictly inside top frame (ndcY <= 0.95), got %.3f", ndcY)
+	}
+
+	// 3. whip_pan begins sweeping immediately (no empty static dead-hold at t=0.1) and settles by mid-shot.
+	s3 := seq.Sequence[2].Compiled
+	if len(s3.Samples) > 4 && s3.Samples[0].Target == s3.Samples[3].Target {
+		t.Fatalf("expected whip_pan to move immediately without static empty-wall dead hold")
+	}
+	if math.Abs(s3.MidCam.Target[0]-s3.EndCam.Target[0]) > 0.05 {
+		t.Fatalf("expected whip_pan settled on target by midpoint, mid=%v end=%v", s3.MidCam.Target, s3.EndCam.Target)
+	}
+
+	// 4. 180-degree Line-of-Action half-plane continuity: s4 (explicit single subject) stays on +Z side like s3.
+	s4 := seq.Sequence[3].Compiled
+	if s4.StartCam.Position[2] <= 0.4 {
+		t.Fatalf("expected s4 single-subject cut to preserve +Z 180-degree half-plane, got camPos=%v", s4.StartCam.Position)
+	}
+	for _, w := range seq.Warnings {
+		if w.Code == "axis_180_crossed" {
+			t.Fatalf("unexpected axis_180_crossed warning on properly preserved sequence: %+v", w)
+		}
+	}
+
+	// 5. Explicit opposite-side override triggers deterministic axis_180_crossed warning.
+	crossedSpec := cloneSpecSlices(spec)
+	crossedSpec.Shots[3].CameraOverride = &CameraOverride{Position: Vec3{-0.6, 1.4, -3.5}, Target: Vec3{-0.6, 1.3, 0}, FOVDeg: 40}
+	crossedSeq := CompileSequence(crossedSpec, nil)
+	foundAxisWarn := false
+	for _, w := range crossedSeq.Warnings {
+		if w.Code == "axis_180_crossed" {
+			foundAxisWarn = true
+			break
+		}
+	}
+	if !foundAxisWarn {
+		t.Fatalf("expected axis_180_crossed warning for explicit opposite-side override, got %+v", crossedSeq.Warnings)
+	}
+}
+
+func TestHeadCropScopingAndSequenceSegments(t *testing.T) {
+	// 1. Over-the-shoulder foreground actor must NOT trigger false-positive subject_head_cropped.
+	otsSpec := DefaultStageSpec("过肩不误报")
+	otsSpec.Cast = []CastMember{
+		{ID: "a1", Name: "主讲", ColorTag: "blue", BodyPreset: "standard_male", Position: Vec3{0, 0, -2}, Facing: "actor:a2"},
+		{ID: "a2", Name: "前景肩", ColorTag: "red", BodyPreset: "standard_male", Position: Vec3{0, 0, 0}, Facing: "actor:a1"},
+	}
+	otsSpec.Shots = []DirectorShot{
+		{ID: "s1", Name: "过肩", DurationSec: 4, ShotSize: "medium", Angle: "over_shoulder", SubjectID: "a1", OverShoulderActorID: "a2", FocalLengthMm: 50},
+	}
+	otsCompiled := Compile(otsSpec, "s1")
+	for _, w := range otsCompiled.Warnings {
+		if w.Code == "subject_head_cropped" {
+			t.Fatalf("unexpected subject_head_cropped on OTS foreground actor: %+v", w)
+		}
+	}
+
+	// 2. Off-screen bystander outside horizontal frustum must NOT trigger subject_head_cropped.
+	offSpec := DefaultStageSpec("画外路人不误报")
+	offSpec.Cast = []CastMember{
+		{ID: "hero", Name: "主角", ColorTag: "blue", BodyPreset: "standard_male", Position: Vec3{-1.5, 0, 0}, Facing: "camera"},
+		{ID: "bystander", Name: "画外路人", ColorTag: "slate", BodyPreset: "standard_male", Position: Vec3{1.5, 0, 1.5}, Facing: "camera"},
+	}
+	offSpec.Shots = []DirectorShot{
+		{ID: "s1", Name: "单人中近", DurationSec: 4, ShotSize: "medium_close", Angle: "eye_level", SubjectID: "hero", FocalLengthMm: 50},
+	}
+	offCompiled := Compile(offSpec, "s1")
+	for _, w := range offCompiled.Warnings {
+		if w.Code == "subject_head_cropped" {
+			t.Fatalf("unexpected subject_head_cropped for off-screen bystander: %+v", w)
+		}
+	}
+
+	// 3. Segment 2 explicit tight override cropping a jumping actor MUST emit subject_head_cropped in CompileSequence.
+	seqSpec := DefaultStageSpec("二镜切头检出")
+	seqSpec.Cast = []CastMember{
+		{
+			ID: "hero", Name: "武者", ColorTag: "blue", BodyPreset: "standard_male", Position: Vec3{0, 0, 0}, Facing: "camera",
+			Waypoints: []CastMove{
+				{Position: Vec3{0, 0, 0}, StartSec: 3.0, EndSec: 5.0, PeakHeightM: 2.0},
+			},
+		},
+	}
+	seqSpec.Shots = []DirectorShot{
+		{ID: "s1", Name: "起势", DurationSec: 3, ShotSize: "wide", Angle: "eye_level", SubjectID: "hero", FocalLengthMm: 35},
+		{ID: "s2", Name: "紧框跳跃", DurationSec: 3, ShotSize: "medium", Angle: "eye_level", SubjectID: "hero", CameraOverride: &CameraOverride{Position: Vec3{0, 1.2, 2.2}, Target: Vec3{0, 1.1, 0}, FOVDeg: 35}},
+	}
+	seqOut := CompileSequence(seqSpec, nil)
+	foundCrop := false
+	for _, w := range seqOut.Warnings {
+		if w.Code == "subject_head_cropped" && w.ActorID == "hero" {
+			foundCrop = true
+			break
+		}
+	}
+	if !foundCrop {
+		t.Fatalf("expected subject_head_cropped on segment 2 jump, got %+v", seqOut.Warnings)
+	}
+}

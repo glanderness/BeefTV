@@ -599,7 +599,11 @@ export async function buildStageGroup(
                 continue;
             }
         }
-        group.add(buildPropMesh(THREE, prop, propMat, enableShadows));
+        const propMesh = buildPropMesh(THREE, prop, propMat, enableShadows);
+        if (prop.preset === "wall" || prop.preset === "building") {
+            propMesh.userData.cullWhenBlockingCamera = true;
+        }
+        group.add(propMesh);
     }
 
     if (!useDepthMesh && spec.props.length === 0) {
@@ -628,6 +632,7 @@ export async function buildStageGroup(
                 guideMat,
                 enableShadows,
             );
+            mesh.userData.cullWhenBlockingCamera = true;
             group.add(mesh);
         });
     }
