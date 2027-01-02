@@ -9,7 +9,11 @@ import (
 )
 
 func (s *Service) nativeRenderer(userID string) *editing.Renderer {
-	return &editing.Renderer{Sources: editing.NewMIMEOpener(func(_ context.Context, sourceID string) (io.ReadCloser, string, error) {
+	var dataDir string
+	if s != nil {
+		dataDir = s.dataDir
+	}
+	return &editing.Renderer{DetachedRoot: editing.DetachedRoot(dataDir), ShouldDetach: func() bool { return s != nil && s.backgroundWorkers().IsDraining() }, Sources: editing.NewMIMEOpener(func(_ context.Context, sourceID string) (io.ReadCloser, string, error) {
 		if s == nil {
 			return nil, "", fmt.Errorf("无法读取时间线引用的媒体，可能已被删除")
 		}

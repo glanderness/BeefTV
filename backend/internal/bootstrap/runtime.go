@@ -28,6 +28,7 @@ import (
 	"infinite-canvas/backend/internal/database"
 	"infinite-canvas/backend/internal/depthcapture"
 	"infinite-canvas/backend/internal/desktopnet"
+	"infinite-canvas/backend/internal/detachedexec"
 	"infinite-canvas/backend/internal/eagle"
 	canvasHandler "infinite-canvas/backend/internal/handler"
 	"infinite-canvas/backend/internal/localapp"
@@ -454,8 +455,9 @@ func (r *Runtime) Start() error {
 	}
 	r.listener = listener
 	httpContext, cancelHTTP := context.WithCancel(context.Background())
+	httpBaseContext := detachedexec.WithShutdownContext(httpContext, httpContext)
 	r.httpServer = &http.Server{Handler: r.handler, ReadHeaderTimeout: 10 * time.Second,
-		BaseContext: func(net.Listener) context.Context { return httpContext }}
+		BaseContext: func(net.Listener) context.Context { return httpBaseContext }}
 	// Shutdown waits for streams but does not cancel them. Its callback runs
 	// after Durable releases its invocations while the ops listener is alive.
 	r.httpServer.RegisterOnShutdown(cancelHTTP)

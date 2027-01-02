@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"infinite-canvas/backend/internal/assistantruntime"
+	"infinite-canvas/backend/internal/detachedexec"
 	"infinite-canvas/backend/internal/kernel"
 	"infinite-canvas/backend/internal/model"
 )
@@ -68,6 +69,7 @@ type ScriptRunRequest struct {
 	SessionID             string   `json:"sessionId,omitempty"`
 	TurnID                string   `json:"turnId,omitempty"`
 	ProposalID            string   `json:"proposalId,omitempty"`
+	DetachKey             string   `json:"detachKey,omitempty"`
 	Pin                   Pin      `json:"pin"`
 	ScriptPath            string   `json:"scriptPath"`
 	Args                  []string `json:"args,omitempty"`
@@ -405,6 +407,9 @@ func (s *Service) ExecuteSkillScript(ctx context.Context, userID string, req Scr
 			return nil, kernel.NewAppError(502, "云端沙箱未返回执行结果")
 		}
 		return res, nil
+	}
+	if strings.TrimSpace(s.dataDir) != "" && strings.TrimSpace(req.DetachKey) != "" && detachedexec.Enabled() {
+		return s.executeDetachedSkillScript(ctx, userID, req, validated, bundledNodePath)
 	}
 	tempDir, err := os.MkdirTemp("", "beeftv-skill-run-*")
 	if err != nil {
@@ -744,7 +749,25 @@ func (s *Service) CancelScriptRuns(canvasID, sessionID, turnID string) int {
 	for _, cancel := range cancels {
 		cancel()
 	}
-	return len(cancels)
+	cancelled := len(cancels)
+	if strings.TrimSpace(s.dataDir) != "" {
+		cancelled += detachedexec.CancelMatching(filepath.Join(s.dataDir, "detached-runs"), func(m detachedexec.Meta) bool {
+			if m.Tags.Kind != "skill" {
+				return false
+			}
+			if canvasID != "" && m.Tags.CanvasID != canvasID {
+				return false
+			}
+			if sessionID != "" && m.Tags.SessionID != "" && m.Tags.SessionID != sessionID {
+				return false
+			}
+			if turnID != "" && m.Tags.TurnID != turnID {
+				return false
+			}
+			return true
+		})
+	}
+	return cancelled
 }
 
 type boundedScriptBuffer struct {

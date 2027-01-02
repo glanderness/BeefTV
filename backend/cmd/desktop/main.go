@@ -12,6 +12,7 @@ import (
 
 	"infinite-canvas/backend/internal/desktopstorage"
 	"infinite-canvas/backend/internal/desktopupdate"
+	"infinite-canvas/backend/internal/detachedexec"
 	"infinite-canvas/backend/internal/webviewlock"
 
 	"github.com/gin-gonic/gin"
@@ -26,6 +27,12 @@ func main() {
 	// The updater helper must run before defaultDataDir/runDesktopApp so a
 	// replacement never opens the user database or data directory.
 	if done, err := desktopupdate.HandleHelperCommand(os.Args); done {
+		if err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	if done, err := detachedexec.HandleHelperCommand(os.Args); done {
 		if err != nil {
 			log.Fatal(err)
 		}
@@ -57,6 +64,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	detachedexec.EnableSelfHelper(dataDir)
 	app := newDesktopApp(dataDir)
 	app.storageRoot = storageRoot
 	app.usePlatformDownloads = true

@@ -8,11 +8,13 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"sync"
 	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"infinite-canvas/backend/internal/detachedexec"
 	"infinite-canvas/backend/internal/model"
 )
 
@@ -23,6 +25,29 @@ type Store struct {
 }
 
 func NewStore(db *gorm.DB) *Store { return &Store{db: db} }
+
+var (
+	detachedOpInFlightMu sync.Mutex
+	detachedOpInFlight   = map[string]struct{}{}
+)
+
+func tryEnterDetachedOpInFlight(userID, opID string) bool {
+	key := strings.TrimSpace(userID) + "\x00" + strings.TrimSpace(opID)
+	detachedOpInFlightMu.Lock()
+	defer detachedOpInFlightMu.Unlock()
+	if _, exists := detachedOpInFlight[key]; exists {
+		return false
+	}
+	detachedOpInFlight[key] = struct{}{}
+	return true
+}
+
+func leaveDetachedOpInFlight(userID, opID string) {
+	key := strings.TrimSpace(userID) + "\x00" + strings.TrimSpace(opID)
+	detachedOpInFlightMu.Lock()
+	delete(detachedOpInFlight, key)
+	detachedOpInFlightMu.Unlock()
+}
 
 func (s *Store) Available() bool { return s != nil && s.db != nil }
 
@@ -241,6 +266,13 @@ func (s *Store) runOutOfTx(db *gorm.DB, req RunRequest, fn func(tx *gorm.DB) ([]
 	}
 	var outcome RunOutcome
 	// created_at 同时是这次执行的归属令牌：接管或并发执行只能改到自己的回执。
+	if req.Op == "skill.script.run" && detachedexec.Enabled() && !IsWebMode() {
+		if !tryEnterDetachedOpInFlight(req.UserID, req.OpID) {
+			return RunOutcome{}, Conflict("operation_in_progress",
+				"同一操作正在执行或上次未成功，未回放结果", map[string]any{"opId": req.OpID, "status": "running"})
+		}
+		defer leaveDetachedOpInFlight(req.UserID, req.OpID)
+	}
 	record := model.AgentOpRecord{OpID: req.OpID, UserID: req.UserID, Op: req.Op,
 		PayloadHash: req.PayloadHash, Status: "running", TurnID: strings.TrimSpace(req.TurnID),
 		CallerKind: strings.TrimSpace(req.CallerKind), ClientID: strings.TrimSpace(req.ClientID),
@@ -265,7 +297,9 @@ func (s *Store) runOutOfTx(db *gorm.DB, req RunRequest, fn func(tx *gorm.DB) ([]
 					map[string]any{"opId": req.OpID, "existingOp": existing.Op})
 			}
 			if existing.Status != "succeeded" {
-				if existing.Status == "running" && !existing.CreatedAt.IsZero() && time.Since(existing.CreatedAt) >= runningReceiptLease(req.Op) {
+				canReclaimDetached := req.Op == "skill.script.run" && existing.Status == "running" && detachedexec.Enabled() && !IsWebMode()
+				leaseExpired := existing.Status == "running" && !existing.CreatedAt.IsZero() && time.Since(existing.CreatedAt) >= runningReceiptLease(req.Op)
+				if canReclaimDetached || leaseExpired {
 					// 上一次执行没有落下最终回执（进程退出或最终写入失败）；按读到的 created_at
 					// 做围栏删除，避免把另一个执行刚接管的新回执删掉。
 					deleted := tx.Where("user_id = ? AND op_id = ? AND status = ? AND created_at = ?",
@@ -314,6 +348,11 @@ func (s *Store) runOutOfTx(db *gorm.DB, req RunRequest, fn func(tx *gorm.DB) ([]
 	}()
 	out, runErr := fn(db)
 	if runErr != nil {
+		if errors.Is(runErr, detachedexec.ErrDetached) {
+			// 独立子会话仍在后台继续运行：保留 running 回执，等待重启后认领续接。
+			finalized = true
+			return RunOutcome{}, runErr
+		}
 		if req.OnErrorInTx != nil {
 			runErr = req.OnErrorInTx(s.db, runErr)
 		}

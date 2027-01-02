@@ -172,6 +172,7 @@ func registerSkillOps(r *Registry) {
 			return port.ProposeOrRunSkillScript(ctx.Context, ctx.UserID, ctx.TurnID, skills.ScriptRunRequest{
 				CanvasID:              args.CanvasID,
 				TurnID:                ctx.TurnID,
+				DetachKey:             strings.TrimSpace(ctx.OperationID),
 				Pin:                   skills.Pin{SkillID: args.SkillID, VersionID: args.VersionID, ContentHash: args.ContentHash},
 				ScriptPath:            args.ScriptPath,
 				Args:                  args.Args,
