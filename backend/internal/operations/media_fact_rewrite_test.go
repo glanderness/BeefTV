@@ -169,3 +169,104 @@ func TestApplyFactPromptRewriteContractsCachingAndFallback(t *testing.T) {
 		t.Fatalf("expected sanitized/humanized FactIR passed to LLM, got: %s", sanRewriter.lastUser)
 	}
 }
+
+func TestHappyWanPureT2VAndWan3ContractRewrites(t *testing.T) {
+	sharedFactRewriteCache.mu.Lock()
+	sharedFactRewriteCache.entries = make(map[string]factRewriteCacheEntry)
+	sharedFactRewriteCache.order = nil
+	sharedFactRewriteCache.mu.Unlock()
+
+	ir := sampleBenchFactIR()
+
+	// 1. HappyWan pure T2V (no replacementSubject) must NOT emit @视频1 boilerplate and MUST run LLM rewrite.
+	hwCompiled := compileMediaFactIR(ir, compileFactsOptions{
+		OutputMode:      FactOutputVideoPrompt,
+		TargetModel:     "beeftv::happywan",
+		IncludeAudio:    true,
+		IncludeNegative: true,
+		SeparateLocks:   true,
+	})
+	if strings.Contains(hwCompiled.Text, "@视频1") {
+		t.Fatalf("pure T2V HappyWan deterministic compile must not contain @视频1, got: %s", hwCompiled.Text)
+	}
+	hwRewriter := &stubFactRewriter{
+		model: "deepseek-v4.1-flash",
+		text:  "明亮自然光下的实拍厨房里，一只圆滚滚的橙色2D水豚站在灶台前，镜头轻推近景，它把整罐盐倒进嘶嘶作响的铁锅，随后脸色发白倒地冒出旋转星星，伴随炒锅滋啦声与诙谐音效。",
+	}
+	hwRaw, _ := json.Marshal(mediaCompileFactsArgs{
+		FactIR:      ir,
+		OutputMode:  FactOutputVideoPrompt,
+		TargetModel: "beeftv::happywan",
+	})
+	hwVal, err := runMediaCompileFacts(&Context{Context: context.Background(), Domain: hwRewriter}, hwRaw)
+	if err != nil {
+		t.Fatalf("happywan pure T2V compile err: %v", err)
+	}
+	hwRes := hwVal.(CompileFactsResult)
+	if hwRes.RewriteMode != FactRewriteModeLLM || hwRewriter.calls != 1 || strings.Contains(hwRes.Text, "@视频1") {
+		t.Fatalf("expected HappyWan pure T2V LLM rewrite, mode=%q calls=%d text=%q", hwRes.RewriteMode, hwRewriter.calls, hwRes.Text)
+	}
+
+	// 2. HappyWan with replacementSubject stays 0-yuan @视频1 template.
+	hwSwapRaw, _ := json.Marshal(mediaCompileFactsArgs{
+		FactIR:             ir,
+		OutputMode:         FactOutputVideoPrompt,
+		TargetModel:        "beeftv::happywan",
+		ReplacementSubject: "一只戴墨镜的2D橘猫",
+	})
+	hwSwapRewriter := &stubFactRewriter{model: "deepseek-v4.1-flash", text: "should not be called"}
+	hwSwapVal, err := runMediaCompileFacts(&Context{Context: context.Background(), Domain: hwSwapRewriter}, hwSwapRaw)
+	if err != nil {
+		t.Fatalf("happywan replace_element compile err: %v", err)
+	}
+	hwSwap := hwSwapVal.(CompileFactsResult)
+	if hwSwap.RewriteMode != FactRewriteModeTemplate || hwSwapRewriter.calls != 0 || !strings.Contains(hwSwap.Text, "@视频1") {
+		t.Fatalf("expected HappyWan replace_element to keep 0-yuan @视频1 template, mode=%q calls=%d", hwSwap.RewriteMode, hwSwapRewriter.calls)
+	}
+
+	// 3. Wan 3.0 pure T2V runs LLM contract rewrite and preserves Wan 3.0 format.
+	wanRewriter := &stubFactRewriter{
+		model: "deepseek-v4.1-flash",
+		text:  "0-5秒：实拍明亮厨房近景轻推，圆滚滚的橙色2D水豚把整罐盐倒进热锅，锅里滋啦作响。\n5-10秒：近景稳定，水豚瞬间变白倒地，头顶冒出旋转星星，无台词，无背景音乐（无 BGM）。\n负向：画面闪烁、多余文字、水印。",
+	}
+	wanRaw, _ := json.Marshal(mediaCompileFactsArgs{
+		FactIR:      ir,
+		OutputMode:  FactOutputVideoPrompt,
+		TargetModel: "beeftv::wan3.0-video",
+	})
+	wanVal, err := runMediaCompileFacts(&Context{Context: context.Background(), Domain: wanRewriter}, wanRaw)
+	if err != nil {
+		t.Fatalf("wan3 compile err: %v", err)
+	}
+	wanRes := wanVal.(CompileFactsResult)
+	if wanRes.RewriteMode != FactRewriteModeLLM || wanRewriter.calls != 1 || !strings.Contains(wanRes.Text, "0-5秒") {
+		t.Fatalf("expected Wan 3.0 LLM rewrite, mode=%q calls=%d text=%q", wanRes.RewriteMode, wanRewriter.calls, wanRes.Text)
+	}
+}
+
+func TestPlanFactIRChunksAvoidsMicroTail(t *testing.T) {
+	// 15.116s single-shot clip (typical 15s AI/social video with 116ms AAC padding) must split evenly
+	// into two balanced ~7.56s chunks rather than stranding a 116ms tail that crashes VLM endpoints.
+	chunks := planFactIRChunks(15116, nil)
+	if len(chunks) != 2 || chunks[0].StartMs != 0 || chunks[0].EndMs != 7558 || chunks[1].StartMs != 7558 || chunks[1].EndMs != 15116 {
+		t.Fatalf("expected balanced [0..7558, 7558..15116] for 15116ms, got %+v", chunks)
+	}
+
+	// 16.5s clip with a cut at 14.8s (leaving 1.7s < 2s) and an earlier cut at 8.0s must pick 8.0s.
+	cutChunks := planFactIRChunks(16500, []int64{8000, 14800})
+	if len(cutChunks) != 2 || cutChunks[0].EndMs != 8000 || cutChunks[1].EndMs != 16500 {
+		t.Fatalf("expected safe cut at 8000ms avoiding 1.7s tail, got %+v", cutChunks)
+	}
+
+	// 30.116s clip with no cuts must produce [0..15000, 15000..22558, 22558..30116].
+	longTail := planFactIRChunks(30116, nil)
+	if len(longTail) != 3 || longTail[0].EndMs != 15000 || longTail[1].EndMs != 22558 || longTail[2].EndMs != 30116 {
+		t.Fatalf("unexpected chunks for 30116ms: %+v", longTail)
+	}
+	for _, ch := range longTail {
+		dur := ch.EndMs - ch.StartMs
+		if dur < minFactIRTailMs || dur > maxFactIRChunkMs {
+			t.Fatalf("chunk out of bounds [%d,%d]: %+v", minFactIRTailMs, maxFactIRChunkMs, ch)
+		}
+	}
+}

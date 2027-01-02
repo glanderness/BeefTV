@@ -113,6 +113,7 @@ func runManagedVideoTask(ctx context.Context, client *beeftv.MediaClient, input 
 			return nil, RequestPreparationError{Cause: err}
 		}
 	}
+	minVideoFPS := managedVideoMinReferenceFPS(input.Config.Model)
 	for _, group := range BeefTVSeedanceMediaGroups(&input) {
 		for _, media := range group.items {
 			ref := managedReference(media, "reference")
@@ -120,6 +121,9 @@ func runManagedVideoTask(ctx context.Context, client *beeftv.MediaClient, input 
 			// Only the local upload bound applies here; the media service judges
 			// each reference against the model's limits.
 			ref.MaxBytes = localLimit
+			if group.kind == "video" && minVideoFPS > 0 {
+				ref.MinVideoFPS = minVideoFPS
+			}
 			sources = append(sources, ref)
 		}
 	}
@@ -337,6 +341,20 @@ func filterManagedVideoFrameImages(refs []beeftv.LocalMediaReference) []beeftv.L
 		filtered = append(filtered, ref)
 	}
 	return filtered
+}
+
+func managedVideoMinReferenceFPS(modelName string) float64 {
+	lower := strings.ToLower(strings.TrimSpace(modelName))
+	if lower == "" {
+		return 0
+	}
+	if strings.Contains(lower, "happywan") || strings.Contains(lower, "happy-wan") {
+		return 24
+	}
+	if strings.Contains(lower, "seedance") && (strings.Contains(lower, "2.0") || strings.Contains(lower, "2-0") || strings.Contains(lower, "2.5") || strings.Contains(lower, "2-5")) {
+		return 24
+	}
+	return 0
 }
 
 func assignManagedVideoDefaultFrameRoles(refs []beeftv.LocalMediaReference, profile *modelcatalog.VideoCapabilityConfig) {

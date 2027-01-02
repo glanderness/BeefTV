@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -230,6 +231,7 @@ func ReviewMedia(
 			} `json:"output"`
 		}
 		if err := PostJSON(inferCtx, cfg, "/responses", body, &response); err != nil {
+			log.Printf("media_review: endpoint=/responses model=%s category=%s", provider.Model, ClassifyError(err).Category)
 			return ReviewMediaResult{}, ErrMediaReviewFailed
 		}
 		var sb strings.Builder
@@ -277,6 +279,7 @@ func ReviewMedia(
 		} `json:"choices"`
 	}
 	if err := PostJSON(inferCtx, cfg, "/chat/completions", body, &response); err != nil {
+		log.Printf("media_review: endpoint=/chat/completions model=%s category=%s", provider.Model, ClassifyError(err).Category)
 		return ReviewMediaResult{}, ErrMediaReviewFailed
 	}
 	if len(response.Choices) != 1 ||

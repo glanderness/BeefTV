@@ -239,7 +239,7 @@ func compileMediaFactIR(ir MediaFactIR, opts compileFactsOptions) CompileFactsRe
 			Text:         combined,
 		}
 	default:
-		if family == "happywan" {
+		if family == "happywan" && strings.TrimSpace(repSpec.Combined) != "" {
 			text := compileHappyWanReplacePrompt(ir, opts, isWorldSwap)
 			return CompileFactsResult{
 				OutputMode:   mode,

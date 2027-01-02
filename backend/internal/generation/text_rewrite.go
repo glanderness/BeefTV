@@ -3,6 +3,7 @@ package generation
 import (
 	"context"
 	"errors"
+	"log"
 	"strings"
 	"time"
 
@@ -12,8 +13,9 @@ import (
 )
 
 const (
-	textPromptRewriteTimeout  = 25 * time.Second
+	textPromptRewriteTimeout  = 35 * time.Second
 	textPromptRewriteMaxBytes = 24000
+	textPromptRewriteMaxTok   = 8192
 )
 
 var (
@@ -61,7 +63,7 @@ func RewriteTextPrompt(ctx context.Context, provider assistant.Provider, systemP
 			"model":             provider.Model,
 			"instructions":      systemPrompt,
 			"reasoning":         map[string]any{"effort": "minimal"},
-			"max_output_tokens": 2048,
+			"max_output_tokens": textPromptRewriteMaxTok,
 			"input": []any{
 				map[string]any{
 					"role": "user",
@@ -83,6 +85,7 @@ func RewriteTextPrompt(ctx context.Context, provider assistant.Provider, systemP
 			} `json:"output"`
 		}
 		if err := PostJSON(reqCtx, cfg, ResponsesPath, body, &response); err != nil {
+			log.Printf("text_rewrite: endpoint=%s model=%s category=%s", ResponsesPath, provider.Model, ClassifyError(err).Category)
 			return "", ErrTextRewriteFailed
 		}
 		var sb strings.Builder
@@ -101,6 +104,7 @@ func RewriteTextPrompt(ctx context.Context, provider assistant.Provider, systemP
 			text = strings.TrimSpace(response.OutputText)
 		}
 		if response.Status != "completed" || text == "" || len(text) > textPromptRewriteMaxBytes {
+			log.Printf("text_rewrite: endpoint=%s model=%s status=%q len=%d", ResponsesPath, provider.Model, response.Status, len(text))
 			return "", ErrTextRewriteIncomplete
 		}
 		return text, nil
@@ -110,7 +114,7 @@ func RewriteTextPrompt(ctx context.Context, provider assistant.Provider, systemP
 		"model":       provider.Model,
 		"stream":      false,
 		"temperature": 0.25,
-		"max_tokens":  2048,
+		"max_tokens":  textPromptRewriteMaxTok,
 		"messages": []any{
 			map[string]any{"role": "system", "content": systemPrompt},
 			map[string]any{"role": "user", "content": userPrompt},
@@ -123,13 +127,16 @@ func RewriteTextPrompt(ctx context.Context, provider assistant.Provider, systemP
 		} `json:"choices"`
 	}
 	if err := PostJSON(reqCtx, cfg, ChatCompletionsPath, body, &response); err != nil {
+		log.Printf("text_rewrite: endpoint=%s model=%s category=%s", ChatCompletionsPath, provider.Model, ClassifyError(err).Category)
 		return "", ErrTextRewriteFailed
 	}
 	if len(response.Choices) != 1 {
+		log.Printf("text_rewrite: endpoint=%s model=%s choices=%d", ChatCompletionsPath, provider.Model, len(response.Choices))
 		return "", ErrTextRewriteIncomplete
 	}
 	text := strings.TrimSpace(response.Choices[0].Message.Content)
 	if text == "" || (response.Choices[0].FinishReason != "" && response.Choices[0].FinishReason != "stop") || len(text) > textPromptRewriteMaxBytes {
+		log.Printf("text_rewrite: endpoint=%s model=%s finish_reason=%q len=%d", ChatCompletionsPath, provider.Model, response.Choices[0].FinishReason, len(text))
 		return "", ErrTextRewriteIncomplete
 	}
 	return text, nil

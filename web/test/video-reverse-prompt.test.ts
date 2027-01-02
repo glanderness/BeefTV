@@ -546,7 +546,7 @@ test("buildReverseCompileCacheKey normalizes target family and mergeReverseCompi
     expect(buildReverseCompileCacheKey({ ...base, preserveComposition: true, outputMode: "video_prompt" })).toBe(
         buildReverseCompileCacheKey({ ...base, preserveComposition: true, outputMode: "frame_and_video" }),
     );
-    // MiniMax H3 Ref2VA replacement stays template-only (¥0).
+    // MiniMax H3 Ref2VA replacement stays template-only (¥0); pure T2V runs LLM contract rewrite.
     expect(
         isTemplateOnlyReverseCompile({
             outputMode: "video_prompt",
@@ -555,6 +555,15 @@ test("buildReverseCompileCacheKey normalizes target family and mergeReverseCompi
         }),
     ).toBe(true);
     expect(isTemplateOnlyReverseCompile({ outputMode: "video_prompt", targetModel: "beeftv::minimax-h3-beeftv" })).toBe(false);
+    // HappyWan pure T2V runs LLM contract rewrite; HappyWan replace_element stays template-only (¥0).
+    expect(isTemplateOnlyReverseCompile({ outputMode: "video_prompt", targetModel: "beeftv::happywan" })).toBe(false);
+    expect(
+        isTemplateOnlyReverseCompile({
+            outputMode: "video_prompt",
+            targetModel: "beeftv::happywan",
+            replacementSubject: "一只戴墨镜的橘猫",
+        }),
+    ).toBe(true);
 
     let cache: Record<string, any> | undefined;
     for (let i = 0; i < 20; i++) {

@@ -26,7 +26,7 @@ export function isTemplateOnlyReverseCompile(
     ) {
         return true;
     }
-    return family === "happywan" && !input.preserveComposition;
+    return false;
 }
 
 export function buildReverseCompileCacheKey(
