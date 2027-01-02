@@ -6,6 +6,7 @@ import {
     ASSISTANT_MCP_PRESETS,
     CUA_DRIVER_READ_ONLY_TOOLS,
     FEISHU_REVIEW_READ_ONLY_TOOLS,
+    KLING_MCP_READ_ONLY_TOOLS,
     approvalPolicyShortLabel,
     findMcpPreset,
     parseMcpJsonSnippet,
@@ -29,13 +30,15 @@ describe("Assistant MCP Presets & Guided Setup", () => {
         }
     });
 
-    test("包含飞书官方/HTTP、Blender、DaVinci Resolve 与 Cua Driver 五个专业预设、精确评论工具及只读白名单", () => {
+    test("包含飞书官方/HTTP、Blender、DaVinci Resolve、Cua Driver 与可灵 AI 双区 MCP 预设、精确工具及只读白名单", () => {
         expect(ASSISTANT_MCP_PRESETS.map((p) => p.id)).toEqual([
             "feishu-review",
             "feishu-http",
             "blender",
             "davinci-resolve",
             "cua-driver",
+            "kling-ai-cn",
+            "kling-ai",
         ]);
 
         const feishu = findMcpPreset("feishu-review")!;
@@ -139,6 +142,43 @@ describe("Assistant MCP Presets & Guided Setup", () => {
         );
         expect(cuaGuideHtml).toContain("https://cua.ai/install.sh");
         expect(cuaGuideHtml).toContain("cua-driver permissions grant");
+
+        for (const [id, endpoint] of [
+            ["kling-ai-cn", "https://klingai.com/mcp/plugin"],
+            ["kling-ai", "https://kling.ai/mcp/plugin"],
+        ] as const) {
+            const kling = findMcpPreset(id)!;
+            expect(kling.transport).toBe("stdio");
+            expect(kling.command).toBe("npx");
+            expect(kling.args).toEqual(["-y", "mcp-remote", endpoint]);
+            expect(kling.defaultEnv).toEqual({ npm_config_yes: "true" });
+            expect(kling.timeoutSec).toBe(90);
+            expect(kling.approvalPolicy).toBe("ask_writes");
+            expect(kling.readOnlyTools).toEqual(KLING_MCP_READ_ONLY_TOOLS);
+            expect(kling.readOnlyTools).toContain("who_am_i");
+            expect(kling.readOnlyTools).toContain("query_tasks");
+            expect(kling.readOnlyTools).toContain("query_membership_and_credits");
+            for (const mutatingTool of [
+                "text_to_video",
+                "image_to_video",
+                "omni_ref_video",
+                "motion_control",
+                "draft_to_final_video",
+                "text_to_image",
+                "image_to_image",
+                "element_create",
+                "element_update",
+                "element_delete",
+                "file_upload",
+                "logout",
+            ]) {
+                expect(kling.readOnlyTools).not.toContain(mutatingTool);
+            }
+            const klingGuideHtml = renderToStaticMarkup(
+                <AssistantMcpPresetGuide preset={kling} values={{}} onChangeValue={() => {}} />,
+            );
+            expect(klingGuideHtml).toContain(endpoint);
+        }
     });
 
     test("parseMcpJsonSnippet 与 parseReadOnlyToolsText 保留 description、approvalPolicy 与 readOnlyTools", () => {
@@ -179,6 +219,8 @@ describe("Assistant MCP Presets & Guided Setup", () => {
         expect(pickerHtml).toContain("飞书文档 / 多维表格审片");
         expect(pickerHtml).toContain("Blender 3D 预演与场景桥接");
         expect(pickerHtml).toContain("DaVinci Resolve 剪辑与调色交接");
+        expect(pickerHtml).toContain("可灵 AI 官方 MCP（国内站）");
+        expect(pickerHtml).toContain("Kling AI Official MCP");
         expect(pickerHtml).toContain(approvalPolicyShortLabel("ask_writes"));
         expect(pickerHtml).toContain(approvalPolicyShortLabel("ask_all"));
 
