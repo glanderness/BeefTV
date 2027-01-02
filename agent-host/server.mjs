@@ -263,26 +263,35 @@ const getReservedToolNames = () => new Set([
 
 function createExtensionSync(label, controller, onChanged) {
   let inFlight = null;
+  let rerunNeeded = false;
+  const runLoop = async () => {
+    let anyChanged = false;
+    try {
+      do {
+        rerunNeeded = false;
+        const synced = await controller.syncIfChanged();
+        if (synced.changed) {
+          anyChanged = true;
+          await onChanged().catch((error) => {
+            console.error(`agent-host: ${label}扩展热重载失败（稍后可重试）：${error?.message || error}`);
+          });
+        }
+      } while (rerunNeeded);
+      return { changed: anyChanged };
+    } catch (error) {
+      console.error(`agent-host: ${label}同步失败（稍后可重试）：${error?.message || error}`);
+      return { changed: anyChanged };
+    } finally {
+      inFlight = null;
+    }
+  };
   return {
     sync() {
-      if (!inFlight) {
-        inFlight = controller.syncIfChanged()
-          .then(async (synced) => {
-            if (synced.changed) {
-              await onChanged().catch((error) => {
-                console.error(`agent-host: ${label}扩展热重载失败（稍后可重试）：${error?.message || error}`);
-              });
-            }
-            return synced;
-          })
-          .catch((error) => {
-            console.error(`agent-host: ${label}同步失败（稍后可重试）：${error?.message || error}`);
-            return { changed: false };
-          })
-          .finally(() => {
-            inFlight = null;
-          });
+      if (inFlight) {
+        rerunNeeded = true;
+        return inFlight;
       }
+      inFlight = runLoop();
       return inFlight;
     },
     waitIfInFlight: () => inFlight,
@@ -349,7 +358,7 @@ function createExtensionHost(tenantKey = '', opsForwardHeaders = null) {
       durable.reloadPluginExtensions(
         combinedExtensions(),
         MULTI_TENANT
-          ? (entry) => extensionHostKey(entry?.tenantKey || '', entry?.opsForwardHeaders) === hostKey
+          ? (entry) => extensionHostKey(entry?.tenantKey || '', entry?.opsForwardHeaders || {}) === hostKey
           : '',
       ),
     );
@@ -488,6 +497,8 @@ const durable = createDurableSessionStore({
   telemetry: hostTelemetry.telemetry,
   dispatchDiagnostics,
   extensions: (entry) => getExtensionHost(entry?.tenantKey || '', entry?.opsForwardHeaders || {}).combinedExtensions(),
+  onExtensionsChanged: (entry) => runWithEntryContext(entry, () =>
+    syncExtensionsIfChanged(entry?.tenantKey || '', entry?.opsForwardHeaders || {})),
   getModels: entry => {
     const models = createModels();
     const getEntryAuth = () => resolveEntrySnapshot(entry, turnBudgetContext).runtimeAuth || null;
@@ -505,8 +516,12 @@ const durable = createDurableSessionStore({
     return { provider: PROVIDER_ID, modelId: auth?.modelId || MODEL_ID };
   },
   skills: {
-    recordLoadedPin: async (entry, pin, turnId) => runWithEntryContext(entry, () =>
-      ops.opsRequest('POST', `/assistant/runtime/turns/${encodeURIComponent(turnId || entry.turn.turnId)}/skill-pins`, { canvasId: entry.canvasId, pins: [pin] })),
+    recordLoadedPin: async (entry, pin, turnId, options) => runWithEntryContext(entry, () =>
+      ops.opsRequest('POST', `/assistant/runtime/turns/${encodeURIComponent(turnId || entry.turn.turnId)}/skill-pins`, {
+        canvasId: entry.canvasId,
+        pins: [pin],
+        ...(options?.replace ? { replace: true } : {}),
+      })),
     readVersion: async (entry, pin, signal, turnId) => runWithEntryContext(entry, async () =>
       (await ops.opsRequest('POST', '/ops/skill.get', { params: pin }, signal, turnId || entry.turn.turnId)).result),
     readCatalog: async (entry, signal, turnId, query = {}) => runWithEntryContext(entry, async () =>

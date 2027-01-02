@@ -60,6 +60,7 @@ import {
   recordModelResponseDiagnostics,
 } from './model-transport-error.mjs';
 import { DEFERRED_HOST_TOOL_LABELS, buildHostNamespaceExtensions } from './tool-namespaces.mjs';
+import { handlePostToolHotReload } from './live-hot-reload.mjs';
 
 const CTX = BACKGROUND_CONTEXT;
 const fail = (reason) => Object.assign(new Error(reason), { reason });
@@ -105,13 +106,17 @@ export function createDurableSkillController({ skills }) {
     return { content: expandSkillContent(content, resources), records: resources.map((resource) => loadedSkillRecord(resource, 'selected', turnId)) };
   }
 
-  async function recordLoadedPin(entry, pin, turnId = entry.turn.turnId) {
+  async function recordLoadedPin(entry, pin, turnId = entry.turn.turnId, options = undefined) {
     if (typeof skills?.recordLoadedPin === 'function' && pin) {
-      await skills.recordLoadedPin(entry, pin, turnId);
+      await skills.recordLoadedPin(entry, pin, turnId, options);
     }
   }
 
-  const invalidateSkillCaches = (entry) => { entry._skillCatalogTurnId = ''; };
+  const invalidateSkillCaches = (entry) => {
+    if (entry?.skillCatalog && Array.isArray(entry.skillCatalog.items)) {
+      entry.skillCatalog.items = [];
+    }
+  };
 
   return {
     expandSelectedSkills,
@@ -139,6 +144,7 @@ export async function installDurableExtensions({
   runWithBudget,
   getModels,
   extensions,
+  onExtensionsChanged = null,
   codemodeSandbox = null,
   dispatchDiagnostics = null,
   ensureRunTurnHandoff = null,
@@ -353,9 +359,15 @@ export async function installDurableExtensions({
               // instead of calling op.canvas.get after every individual write tool.
               entry.studioDigestDirtyAfterTools = true;
             }
-            if (result.isError !== true && (tool.label === 'skill.market.install' || tool.label === 'skill.github.install' || tool.label === 'skill.draft')) {
-              invalidateSkillCaches?.(entry);
-            }
+            await handlePostToolHotReload({
+              toolLabel: tool.label,
+              rawResult,
+              entry,
+              update,
+              recordLoadedPin,
+              invalidateSkillCaches,
+              onExtensionsChanged,
+            });
             // Official Durable ends only when every call in this response requests termination.
             // 同批 plan_update 的终止控制已收归 ToolHooks.afterTool，不再依赖 doc.roundProposes。
             const scriptProposed = tool.label === 'skill.script.run' && result.isError !== true &&
@@ -568,6 +580,11 @@ export async function installDurableExtensions({
       afterTools: async (_assistant, _results, _runtime, context) => {
         if (!isRootConversation(_runtime, entry)) return;
         entry._authorizedRound = null;
+        if (!context?.abortSignal?.aborted && !entry.generation?.aborted && !entry.disposed && entry.pendingPluginExtensions && typeof entry.flushPendingPluginExtensions === 'function') {
+          await entry.flushPendingPluginExtensions(context?.abortSignal).catch((error) => {
+            console.error(`agent-host: afterTools 热重载插件失败：${error?.message || error}`);
+          });
+        }
         const dirty = entry.studioDigestDirtyAfterTools === true;
         entry.studioDigestDirtyAfterTools = false;
         const observed = entry._observedCanvasResult;
@@ -718,7 +735,8 @@ export async function installDurableExtensions({
             const toolLoaded = latestLoaded.filter((rec) => rec.source !== 'selected').slice(-2);
             // Put selected pins last so fitRestoredSkills (which retains from the tail) never drops user-selected skills.
             const candidates = [...toolLoaded, ...selectedLoaded];
-            const missingRecs = candidates.filter((rec) => !skillBlockVisible(baseMessages, rec));
+            // Skip freshly hot-upgraded pins (updated via JSON tool result in the live turn, not lost to compaction).
+            const missingRecs = candidates.filter((rec) => rec.hotUpgraded !== true && !skillBlockVisible(baseMessages, rec));
             if (missingRecs.length > 0) {
               const agent = await _runtime.agent(context);
               const ref = agent.model;
@@ -912,6 +930,27 @@ export async function installDurableExtensions({
     entry.pendingPluginExtensions = null;
     applyPluginExtensionsToRegistry(newExtensions);
     await syncActiveTools();
+  };
+  entry.flushPendingPluginExtensions = async (abortSignal = null) => {
+    if (entry.disposed || entry.compacting || (entry.compactingHookCount || 0) > 0) return false;
+    if (abortSignal?.aborted || entry.generation?.aborted) return false;
+    let flushed = false;
+    while (entry.pendingPluginExtensions) {
+      if (entry.disposed || entry.compacting || (entry.compactingHookCount || 0) > 0) break;
+      if (abortSignal?.aborted || entry.generation?.aborted) break;
+      const pending = entry.pendingPluginExtensions;
+      entry.pendingPluginExtensions = null;
+      try {
+        applyPluginExtensionsToRegistry(pending);
+        await syncActiveTools();
+        flushed = true;
+      } catch (error) {
+        if (!entry.pendingPluginExtensions) entry.pendingPluginExtensions = pending;
+        console.error(`agent-host: 回合边界热重载插件扩展失败（保留待下次重试）：${error?.message || error}`);
+        throw error;
+      }
+    }
+    return flushed;
   };
 
   if (personalizationDataDir) {

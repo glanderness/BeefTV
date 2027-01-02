@@ -89,13 +89,14 @@ type ExternalAssetRef struct {
 // Input is the backend-verified explicit context at Begin. The model cannot
 // grant extra references.
 type Input struct {
-	PermissionMode  string
-	SelectedNodeIDs []string
-	AssetIDs        []string
-	CanvasIDs       []string
-	ResourceIDs     []string
-	ExternalAssets  []ExternalAssetRef
-	SkillPins       []skills.Pin
+	PermissionMode   string
+	SelectedNodeIDs  []string
+	AssetIDs         []string
+	CanvasIDs        []string
+	ResourceIDs      []string
+	ExternalAssets   []ExternalAssetRef
+	SkillPins        []skills.Pin
+	ReplaceSkillPins bool
 }
 
 // Scope is the backend-verified read/write range for an open round.
