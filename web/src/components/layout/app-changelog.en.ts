@@ -5,6 +5,43 @@ import { getActiveLocale, type AppLocale } from "@/i18n";
 /** English release summaries for the in-app What's New & Changelog modal. */
 export const appChangelogEn: AppChangelogEntry[] = [
     {
+        version: "v3.2.0",
+        featured: true,
+        highlights: [
+            {
+                title: "Sharper video reverse-prompting in two clicks",
+                summary: "Upgraded default review & reverse-prompting to Coze 2.2 Turbo with much stronger camera-motion accuracy. Skip the setup modal, pick a target video model for AI rewrite, and spawn a video node directly.",
+                badge: "Reverse Prompt",
+                icon: "studio",
+            },
+            {
+                title: "Video-only mute toggle & automatic 24fps normalization",
+                summary: "Mute reference videos with one click to stop voice bleed when swapping dialogue; common 23.976fps clips now auto-normalize to 24fps for HappyWan and Seedance 2.5 without failing.",
+                badge: "Reliability",
+                icon: "assets",
+            },
+            {
+                title: "Inline assistant comments, interactive widgets & hot reload",
+                summary: "Highlight any assistant reply to comment in place, use interactive decision widgets, and apply newly edited skills or installed plugins immediately without restarting.",
+                badge: "Assistant",
+                icon: "assistant",
+            },
+            {
+                title: "3D cinema camera presets, in-place audio trim & cleaner toolbars",
+                summary: "Added cinema camera presets and keyframe paths in 3D Director, in-place audio trimming on canvas, silent timeline autosave, and a streamlined node toolbar with a pinned download button.",
+                badge: "Polish",
+                icon: "studio",
+            },
+        ],
+        changes: [
+            "Streamlined video reverse-prompting: upgraded default vision model to Coze 2.2 Turbo (configurable in Settings); removed the pre-run modal and simplified results into a 3-part card with model-native AI rewrite for Seedance 2.5, HappyWan, MiniMax H3, Kling 4.5, and Wan 3.0.",
+            "Higher reliability for video remakes: added a video-only mute toggle on reference videos to prevent audio bleed; fixed analysis failures on clips slightly over 15s, automatic 24fps normalization for sub-24fps references, and multi-shot rewrite truncation.",
+            "Assistant upgrades: highlight text in assistant messages to comment in place, interactive offline decision widgets styled in classic monochrome, live skill/plugin reload without restart, and crash-resilient resume for local scripts and timeline renders.",
+            "3D Director & editing improvements: added cinema camera presets, keyframe paths, actor arcs, and cleaner matte clay exports; added in-place canvas audio trimming, silent timeline autosave, and a persistent export result bar.",
+            "Workspace polish & compatibility: added MiniMax H3 video local edit support (0–3 reference images), cleaner video/image floating toolbars with pinned downloads, inline trash actions, one-click feedback, cloud refund checks for canceled tasks, cloud-synced model/language preferences, and Volcengine TOS / Qiniu Kodo S3 support.",
+        ],
+    },
+    {
         version: "v3.1.0",
         featured: true,
         highlights: [

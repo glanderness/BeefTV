@@ -45,9 +45,9 @@
 
 ## Recent updates
 
+- **[v3.2.0](https://github.com/glanderness/BeefTV/releases/tag/v3.2.0)** — Streamlined video reverse-prompting with Coze 2.2 Turbo vision & model-native AI rewrite, added video-only mute toggle for references, inline assistant comments, live skill/plugin reload, and in-place audio trimming.
 - **[v3.1.0](https://github.com/glanderness/BeefTV/releases/tag/v3.1.0)** — 3D Director adds Seed3D props, local models, and tours. Adds Mureka v9.5, decision cards, live takeover, and PiP overlays.
 - **[v3.0.6](https://github.com/glanderness/BeefTV/releases/tag/v3.0.6)** — Large canvases pan more smoothly. Switch between English and Chinese.
-- **[v3.0.5](https://github.com/glanderness/BeefTV/releases/tag/v3.0.5)** — Analyze up to 3 minutes of video, split shots faster and sync cuts to the beat.
 
 [All releases and detailed notes](https://github.com/glanderness/BeefTV/releases)
 
