@@ -115,7 +115,7 @@ export function TimelineOutputSettings({ output, onUpdateOutput, companionExport
                 <Switch size="sm" aria-label={l("烧录字幕", "Burn-in captions")} checked={burnSubtitles}
                     onChange={(checked) => onUpdateOutput({ ...output, burnSubtitles: checked })} />
             </div>
-            <div title={l("保存 MP4 成片后，可顺手导出桌面草稿或通用工程包", "Optionally export a draft or project ZIP after saving MP4")}>
+            <div>
                 {l("附带导出", "Also export")}
                 <Select aria-label={l("附带导出", "Also export")} value={companionExport} disabled={exporting}
                     options={[
@@ -128,7 +128,6 @@ export function TimelineOutputSettings({ output, onUpdateOutput, companionExport
                     ]}
                     onChange={(value: TimelineCompanionExport) => onChangeCompanionExport(value)} />
             </div>
-            <p>{l("只要草稿或工程包，可直接点「导出成片」右侧箭头选择", "For drafts or project ZIPs only, use the arrow beside Export.")}</p>
         </div>
     );
     return (

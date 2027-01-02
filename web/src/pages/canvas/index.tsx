@@ -186,7 +186,7 @@ export default function CanvasPage() {
         if (!cloudSyncAccountKey) {
             clearPanelParam();
             navigateToSettings({ section: "account" });
-            message.info("登录 BeefTV 账号即可免费启用画布云同步");
+            message.info("登录 BeefTV 账号以启用画布云同步");
             return;
         }
         let cancelled = false;

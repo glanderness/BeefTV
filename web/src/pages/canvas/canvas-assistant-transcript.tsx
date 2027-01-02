@@ -199,7 +199,7 @@ export function CanvasAssistantTranscriptLog({
                             </div>
                             <div className="canvas-assistant-proposal-lines">
                                 <div className="canvas-assistant-meta">
-                                    {l("你可以放心在画布中修改节点或提示词，助手不会覆盖你的改动；改完后点「交还助手」即可顺着你的调整继续。", "Feel free to edit nodes or prompts without the agent overwriting your changes. Click Hand back when ready to continue.")}
+                                    {l("现在可手动修改画布，改完后点「交还助手」继续。", "Edit the canvas manually, then click Hand back to continue.")}
                                 </div>
                             </div>
                             {assistant.takeoverFeedback ? (

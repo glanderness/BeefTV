@@ -134,7 +134,7 @@ export function useCanvasBatchTable({pageUi,  projectId, nodesRef, connectionsRe
         patchTable(nodeId, { rows });
         if (!silent) {
             const added = Math.max(0, rows.length - table.rows.length);
-            message.success(added ? `已同步连线并新增 ${added} 行，原有任务均已保留` : "已同步最新连线，原有任务均已保留");
+            message.success(added ? `已同步连线，新增 ${added} 行` : "已同步最新连线");
         }
         return true;
     }, [connectionsRef, message, nodesRef, patchTable]);

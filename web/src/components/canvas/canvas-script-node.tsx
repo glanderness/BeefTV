@@ -431,7 +431,7 @@ export function CanvasScriptNodeContent({
                         <span className="flex flex-col items-center gap-2.5">
                             <span className="text-sm font-bold">＋ 添加第一个镜头</span>
                             <span className="text-[var(--fs-label)] font-medium" style={{ color: theme.node.faint }}>
-                                可先连接「故事梗概 / 项目画风」节点，或在下方输入提示词一键生成分镜表
+                                连接参考节点或在下方输入剧情生成分镜表
                             </span>
                             <span
                                 role="button"

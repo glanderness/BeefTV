@@ -36,7 +36,7 @@ export function DirectorNodeCard({
 
     const isCloud = spec.stage.kind === "metric_3d";
     const isLocal = spec.stage.kind === "depth_mesh";
-    const engineLabel = isCloud ? "云端 3D 重建" : isLocal ? "本地免费深度" : templateLabel(spec.stage.templateId);
+    const engineLabel = isCloud ? "云端 3D 重建" : isLocal ? "本地深度" : templateLabel(spec.stage.templateId);
     const EngineIcon = isCloud ? Cloud : isLocal ? Cpu : Layers3;
     const isLight = theme.mode === "light";
 
@@ -142,12 +142,12 @@ export function DirectorNodeCard({
                         style={{ borderColor: theme.node.stroke, color: theme.node.text }}
                         title={
                             shotCount > 1
-                                ? `免费导出全部 ${shotCount} 镜连贯 3D 白模与精修首帧、电影成片草稿节点（¥0）`
-                                : "免费导出 3D 白模与精修首帧、电影成片草稿节点（¥0）"
+                                ? `导出 ${shotCount} 镜白模与草稿节点`
+                                : "导出白模与草稿节点"
                         }
                     >
                         <Download className="size-3.5" />
-                        <span>导出白模 (¥0)</span>
+                        <span>导出白模</span>
                     </button>
                 ) : null}
             </div>

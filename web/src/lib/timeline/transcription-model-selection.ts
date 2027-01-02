@@ -176,7 +176,7 @@ export function describeTranscriptionMode({
         return l("暂未配置本地 Whisper 服务：可连接 BeefTV、配置支持语音转写的自定义渠道，或配置本地 Whisper 服务。", "Local Whisper is not configured. Connect BeefTV, add a transcription provider, or set up local Whisper.");
     }
     return surface === "timeline"
-        ? l("默认使用本地 whisper.cpp 识别，音视频不上传，支持 ⌘/Ctrl+Z 撤销。", "Uses local whisper.cpp without uploading media. Press ⌘/Ctrl+Z to undo.")
+        ? l("本地 whisper.cpp 识别，不上传素材", "Local whisper.cpp · stays on device")
         : l("本地识别 · 不上传素材", "Local · stays on device") + replacement;
 }
 

@@ -258,7 +258,7 @@ export function CanvasGroupTemplateTray({
                     <p className="m-0 text-[11px] leading-relaxed opacity-55">
                         {query
                             ? "换个关键词试试，或清空搜索查看全部模板。"
-                            : "在画布中右键任意分组 →「存为分组模板」，即可跨项目一键插入复用；也可以点右上角「导入模板」载入他人分享的文件。"}
+                            : "右键画布分组选择「存为分组模板」，或点右上角导入模板。"}
                     </p>
                 </div>
             ) : (

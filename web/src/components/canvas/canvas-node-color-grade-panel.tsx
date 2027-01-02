@@ -233,7 +233,7 @@ export function CanvasNodeColorGradePanel({
                 </button>
                 <span className="flex-1" />
                 {onCreateGradeNode ? (
-                    <Tooltip title="创建可反复调节的无损调色节点并连接到原图">
+                    <Tooltip title="创建独立调色节点">
                         <button
                             type="button"
                             disabled={submitting}

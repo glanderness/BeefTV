@@ -204,13 +204,12 @@ export function CanvasVideoFrameDialog({ node, open, onClose, onConfirm }: Canva
                         </div>
                     ) : (
                         <div className="rounded-lg px-3 py-5 text-center text-xs opacity-50" style={{ background: theme.toolbar.itemHover }}>
-                            播放或拖动到需要的位置，然后添加当前画面。可以连续添加多个时间点。
+                            定位画面后点击添加，可多选
                         </div>
                     )}
                 </section>
 
                 <div className="flex items-center justify-between gap-3">
-                    <div className="text-xs opacity-45">提取后只创建图片节点，不会自动发起生成任务。</div>
                     <div className="flex shrink-0 items-center gap-2">
                         <Button onClick={onClose}>取消</Button>
                         <Button variant="primary" icon={<Check className="size-4" />} disabled={!frames.length} onClick={() => onConfirm({ timesMs: frames.map((frame) => frame.timeMs) })}>

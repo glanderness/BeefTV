@@ -241,7 +241,7 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
         const autoSegmented = style.autoResegment ? resegmentSrtEntries(parsed, style.maxCharsPerEntry || DEFAULT_MAX_CHARS_PER_ENTRY, MIN_CLIP_DURATION_MS) : parsed;
         setEntries(renumber(autoSegmented));
         setHighlights([]);
-        message.success(`已载入${label}（共 ${autoSegmented.length} 条），点击右下角「保存」即可应用`);
+        message.success(`已载入${label}（共 ${autoSegmented.length} 条）`);
     };
 
     const downloadCloudSubtitleFile = (rawText: string, suffix: string, ext: "srt" | "vtt") => {

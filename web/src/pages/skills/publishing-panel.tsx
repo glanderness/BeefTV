@@ -112,7 +112,7 @@ export function SkillPublishingPanel({ planId, change, hasDrafts, create }: Publ
         const skill = skills.find(item => item.skillId === values.localSkillId);
         if (!skill) { setError("找不到本机技能，请重新选择。"); return; }
         if (preparingFrom && skill.skillId === preparingFrom.skillId && skill.versionId !== preparingFrom.versionId) {
-            setError("本机技能已更新，原稿仍保留。请在「我的技能 → 已安装」检查当前文件后重新准备投稿。");
+            setError("本机技能已更新，请在「我的技能 → 已安装」检查当前文件后重新准备投稿。");
             return;
         }
         await run(async () => {
@@ -132,7 +132,7 @@ export function SkillPublishingPanel({ planId, change, hasDrafts, create }: Publ
     };
     const reprepare = (plan: PublishPlan) => run(async () => {
         const { skill } = await getSkill(plan.skillId);
-        if (skill.versionId !== plan.versionId) throw new Error("本机技能已更新，原稿仍保留。请在「我的技能 → 已安装」检查当前文件后重新准备投稿。");
+        if (skill.versionId !== plan.versionId) throw new Error("本机技能已更新，请在「我的技能 → 已安装」检查当前文件后重新准备投稿。");
         setSkills(items => [skill, ...items.filter(item => item.skillId !== skill.skillId)]);
         form.resetFields();
         form.setFieldsValue({ ...plan.metadata, requirements: [...plan.metadata.requirements], localSkillId: plan.skillId, publicationTarget: undefined, marketSkillId: plan.marketSkillId || plan.metadata.skillId });
@@ -226,7 +226,7 @@ export function SkillPublishingPanel({ planId, change, hasDrafts, create }: Publ
             </div> : null}>
             {current ? <PublicationDetailContent key={current.planId} metadata={current.metadata} status={current.status} author={current.preview?.author} notices={<>
                 {error ? <Callout tone="error" title={error} /> : null}
-                {needsPublicationTargetCorrection(current) ? <Callout tone="warning" title="请修改信息并明确选择投稿目标，再重新准备。原稿和文件会继续保留。" /> : null}
+                {needsPublicationTargetCorrection(current) ? <Callout tone="warning" title="请修改信息并明确选择投稿目标，再重新准备。" /> : null}
                 {unsupportedRequirements(current.metadata.requirements).length ? <Callout tone="warning" title="这份草稿包含未确认的使用条件，请修改信息后重新准备。纯文字技能无需额外理解能力。" /> : null}
                 {current.preview?.warnings?.map(value => <Callout key={value} tone="warning" title={value} />)}
                 {current.reviewReason ? <Callout tone="info" title="历史说明" >{current.reviewReason}</Callout> : null}

@@ -106,9 +106,9 @@ describe("DirectorV2ExportPopover, manual character binding & local GLB prop con
                 onCreateCloudPrevisDraft={() => {}}
             />,
         );
-        expect(html).toContain("¥0 免费导出");
+        expect(html).toContain("本地渲染");
         expect(html).toContain("30fps MP4");
-        expect(html).toContain("立即免费导出到画布");
+        expect(html).toContain("导出到画布");
         expect(html).toContain("云端 AI 动态预演");
         expect(html).not.toContain("原地一键出成片");
     });
@@ -201,7 +201,7 @@ describe("DirectorV2ExportPopover, manual character binding & local GLB prop con
             />,
         );
         expect(html).toContain('data-testid="director-upload-glb-prop"');
-        expect(html).toContain("上传 .glb · ¥0");
+        expect(html).toContain("上传 .glb");
         expect(html).toContain('data-testid="director-prop-transform-controls"');
         expect(html).toContain("摆放微调：复古跑车");
         expect(html).toContain("朝向角度");

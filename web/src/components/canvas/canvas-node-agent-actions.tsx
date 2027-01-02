@@ -6,7 +6,7 @@ import type { ToolbarTool } from "./canvas-video-toolbar-tools";
 export type NodeAgentQuickAction = {
     id: string;
     label: string;
-    description: string;
+    description?: string;
     prompt?: string;
 };
 
@@ -25,7 +25,6 @@ export function buildNodeAgentQuickActions(node: CanvasNodeData): NodeAgentQuick
                 return [{
                     id: "free",
                     label: l("让助手帮我生成画面…", "Ask Assistant to generate an image…"),
-                    description: l("打开右侧助手并自动带入当前图片节点", "Open the assistant with this image node attached"),
                 }];
             }
             return [
@@ -67,7 +66,6 @@ export function buildNodeAgentQuickActions(node: CanvasNodeData): NodeAgentQuick
                 return [{
                     id: "free",
                     label: l("让助手帮我生成视频…", "Ask Assistant to generate a video…"),
-                    description: l("打开右侧助手并自动带入当前视频节点", "Open the assistant with this video node attached"),
                 }];
             }
             return [
@@ -109,14 +107,12 @@ export function buildNodeAgentQuickActions(node: CanvasNodeData): NodeAgentQuick
                 return [{
                     id: "free",
                     label: l("让助手帮我生成音频…", "Ask Assistant to generate audio…"),
-                    description: l("打开右侧助手并自动带入当前音频节点", "Open the assistant with this audio node attached"),
                 }];
             }
             return [
                 {
                     id: "free",
                     label: l("交给助手处理…", "Ask Assistant to edit…"),
-                    description: l("打开右侧助手并自动带入当前音频引用", "Open the assistant with this audio attached"),
                 },
                 {
                     id: "audio-to-video",
@@ -133,11 +129,10 @@ export function buildNodeAgentQuickActions(node: CanvasNodeData): NodeAgentQuick
                 {
                     id: "free",
                     label: l("交给助手扩写 / 润色…", "Expand / Polish with Assistant…"),
-                    description: l("打开右侧助手并自动带入当前文案引用", "Open the assistant with this text node attached"),
                 },
                 {
                     id: "text-to-storyboard",
-                    label: l("一键拆成分镜并开拍", "Break into Storyboard"),
+                    label: l("拆成分镜并开拍", "Break into Storyboard"),
                     description: l("请助手根据这段文案自动拆成可执行分镜与画面", "Turn this text into actionable shots and visuals"),
                     prompt: l(
                         `${mention} 请根据这段文案内容，帮我拆成分镜脚本并准备开拍。`,

@@ -74,7 +74,7 @@ export function CanvasFreeformEmptyState({ commands, onOpenAssistant, assistantW
                     className="canvas-connections-hint pointer-events-auto absolute bottom-[calc(var(--canvas-inset-y,16px)+48px)] left-[var(--canvas-inset-x,16px)] z-[var(--z-toolbar)] flex min-w-[218px] items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium shadow-md backdrop-blur-md max-sm:hidden"
                     style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text }}
                 >
-                    <span>{l("点击可显示/隐藏画布上的连线", "Click to show or hide connections")}</span>
+                    <span>{l("显示/隐藏连线", "Toggle connections")}</span>
                     <button
                         type="button"
                         aria-label={l("关闭连线提示", "Dismiss connection hint")}

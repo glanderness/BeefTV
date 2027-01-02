@@ -299,7 +299,7 @@ export function GenerationHistorySurface({
                 {preview && <button
                     type="button"
                     className={savedPreview && onRemoveFromLibrary ? "is-secondary" : undefined}
-                    title={savedPreview && onRemoveFromLibrary ? "移出后仍保留在生成历史，不会删除原图" : undefined}
+                    title={savedPreview && onRemoveFromLibrary ? "移出资产库" : undefined}
                     disabled={saving || (Boolean(savedPreview) && !onRemoveFromLibrary)}
                     onClick={() => void (savedPreview ? onRemoveFromLibrary?.([preview]) : onSaveToLibrary([preview]))}
                 >

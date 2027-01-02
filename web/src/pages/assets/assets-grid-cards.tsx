@@ -137,7 +137,7 @@ export function AssetCard({
                             <AssetCardAction
                                 className="is-remove"
                                 aria-label={`移出资产库 ${asset.title}`}
-                                hint="移出资产库（保留生成历史）"
+                                hint="移出资产库"
                                 disabled={deletePending}
                                 onClick={() => onRemoveFromLibrary?.(asset)}
                             >

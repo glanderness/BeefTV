@@ -81,7 +81,7 @@ describe("director-v2 UI components", () => {
         expect(html).toContain("1 角色");
         expect(html).toContain("5s · 24fps");
         expect(html).toContain("进入 3D 片场");
-        expect(html).toContain("导出白模 (¥0)");
+        expect(html).toContain("导出白模");
 
         const multiSpec = applyMultiCutPreset(defaultStageSpec("多镜动作"), "three_cam_chase");
         const multiHtml = renderToStaticMarkup(
@@ -203,7 +203,7 @@ describe("director-v2 UI components", () => {
         expect(desktopHtml).toContain('data-testid="director-v2-scene-popover"');
         expect(desktopHtml).toContain("w-[min(344px,100%)]");
         expect(desktopHtml).toContain("云端 3D 重建（推荐）");
-        expect(desktopHtml).toContain("本地免费深度");
+        expect(desktopHtml).toContain("本地深度");
         expect(desktopHtml).not.toContain("色块胶囊");
         expect(desktopHtml).not.toContain("高幅人形");
         expect(desktopHtml).toContain("参考空镜");
@@ -224,7 +224,7 @@ describe("director-v2 UI components", () => {
         );
         expect(webHtml).toContain('data-testid="director-v2-web-cloud-badge"');
         expect(webHtml).toContain("云端 3D 重建");
-        expect(webHtml).not.toContain("本地免费深度");
+        expect(webHtml).not.toContain("本地深度");
 
         const readOnlyHtml = renderToStaticMarkup(
             <DirectorV2ScenePopover
@@ -240,7 +240,7 @@ describe("director-v2 UI components", () => {
             />,
         );
         expect(readOnlyHtml).toMatch(/<button[^>]*disabled=""[^>]*>.*?云端 3D 重建（推荐）/);
-        expect(readOnlyHtml).toMatch(/<button[^>]*disabled=""[^>]*>.*?本地免费深度/);
+        expect(readOnlyHtml).toMatch(/<button[^>]*disabled=""[^>]*>.*?本地深度/);
         expect(readOnlyHtml).toMatch(/<button[^>]*disabled=""[^>]*>参考空镜<\/button>/);
     });
 
@@ -358,10 +358,10 @@ describe("director-v2 UI components", () => {
         expect(exportHtml).toContain('data-testid="director-v2-export-popover"');
         expect(exportHtml).toContain('data-testid="director-v2-previs-panel"');
         expect(exportHtml).toContain("3 镜连贯 · 共 8s");
-        expect(exportHtml).toContain("立即免费导出到画布");
+        expect(exportHtml).toContain("导出到画布");
         expect(exportHtml).toContain("云端 AI 动态预演");
         expect(exportHtml).toContain("约 ¥3–¥5");
-        expect(exportHtml).toContain("在画布创建预演视频草稿（暂不扣费）");
+        expect(exportHtml).toContain("创建预演视频草稿");
         expect(exportHtml).not.toContain("助手全包");
 
         const multiSpec = applyMultiCutPreset(defaultStageSpec("三镜追逐"), "three_cam_chase");
@@ -435,7 +435,7 @@ describe("director-v2 UI components", () => {
             />,
         );
         expect(html).toContain("只读预览");
-        expect(html).not.toContain("一键改用本地免费深度");
+        expect(html).not.toContain("改用本地深度");
         expect(html).toMatch(/<input[^>]*disabled=""[^>]*aria-label="片场名称"[^>]*value="只读片场"/);
     });
 

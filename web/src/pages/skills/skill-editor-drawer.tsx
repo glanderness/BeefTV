@@ -107,7 +107,7 @@ export function SkillEditorDrawer({ open, skill, draft, onDraft, onClose, onSave
             message.success(skill ? "技能已更新" : "技能已创建");
             onSaved(result.skill);
         } catch (error) {
-            setFailure(skillFailureMessage(error, "技能保存失败", "当前表单仍保留，请检查必填项和连接后重试。"));
+            setFailure(skillFailureMessage(error, "技能保存失败", "请检查必填项和连接后重试。"));
         } finally {
             setSaving(false);
         }

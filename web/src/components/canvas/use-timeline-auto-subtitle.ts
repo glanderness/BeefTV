@@ -555,8 +555,8 @@ export function useTimelineAutoSubtitle({
                     ? l(`（已跳过 ${skippedSilentCount} 段无音轨视频）`, ` (skipped ${skippedSilentCount} silent clip${skippedSilentCount === 1 ? "" : "s"})`)
                     : "";
                 setStatus(l(
-                    `已自动生成 ${newSubClips.length} 条字幕${silentSuffix}，可用 ⌘/Ctrl+Z 撤销`,
-                    `Added ${newSubClips.length} caption${newSubClips.length === 1 ? "" : "s"}${silentSuffix}. Press ⌘/Ctrl+Z to undo.`,
+                    `已生成 ${newSubClips.length} 条字幕${silentSuffix}`,
+                    `Added ${newSubClips.length} caption${newSubClips.length === 1 ? "" : "s"}${silentSuffix}`,
                 ));
                 onDone?.(newSubClips.length, newSubClips[0], silentSuffix);
             });

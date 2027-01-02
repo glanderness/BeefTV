@@ -144,7 +144,7 @@ export function useImportShowcaseTemplateBundle() {
                     connections: seeded.connections,
                 });
                 if (!mountedRef.current || externalSignal?.aborted) return false;
-                message.success("已在画布打开可编辑玩法分组，可修改提示词/模型，选中分组即可点「运行」");
+                message.success("已在画布打开玩法分组");
                 collapseCanvasSidebarForNewCanvas();
                 void navigate(`/canvas/${encodeURIComponent(project.id)}`);
                 return true;
@@ -178,13 +178,13 @@ export function useImportShowcaseTemplateBundle() {
                 return false;
             }
             if (controller.signal.aborted) {
-                message.success("同款画布已完成导入，可在「项目」列表中打开查看");
+                message.success("已导入同款画布");
                 return false;
             }
             if (result.skippedFiles?.length) {
                 message.warning(`已导入同款画布，跳过 ${result.skippedFiles.length} 项缺失内容`);
             } else {
-                message.success("已导入同款画布，可直接查看节点、提示词与素材");
+                message.success("已导入同款画布");
             }
             collapseCanvasSidebarForNewCanvas();
             void navigate(`/canvas/${encodeURIComponent(projectId)}`, {

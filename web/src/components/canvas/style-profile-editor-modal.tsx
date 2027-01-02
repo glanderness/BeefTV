@@ -78,7 +78,7 @@ export function StyleProfileEditorModal({ open, initialProfile, saving = false, 
                         </span>
                         <div className="min-w-0">
                             <h2 className="truncate text-sm font-semibold">{isCreateMode ? "新建画风" : "编辑画风"}</h2>
-                            <p className="mt-0.5 truncate text-xs text-foreground/50">应用后会自动带入当前画布的图片与视频生成（手动与助手同步生效）</p>
+                            <p className="mt-0.5 truncate text-xs text-foreground/50">自动应用于当前画布的图片与视频生成</p>
                         </div>
                     </div>
                 </header>

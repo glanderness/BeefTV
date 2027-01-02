@@ -799,7 +799,7 @@ export function WorkspaceActiveProjects({
                     description={
                         deletingFolderActiveCount > 0
                             ? l(`将删除此项目及其中 ${deletingFolderActiveCount} 张活跃画布（已归档画布不受影响，会自动转为未分组）。`, `This deletes the folder and ${deletingFolderActiveCount} active canvases inside it. Archived canvases will be ungrouped.`)
-                            : l("将删除此空项目，不影响其他画布。", "This deletes the empty folder without affecting any canvases.")
+                            : l("将删除此空项目。", "This deletes the empty folder.")
                     }
                     onCancel={() => setDeletingFolder(null)}
                     onConfirm={async () => {

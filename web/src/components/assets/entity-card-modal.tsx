@@ -628,7 +628,7 @@ export function EntityCardModal({
         const baseTitle = title.trim() || meta.shortLabel;
         const nextTitle = baseTitle.includes("新造型") ? baseTitle : `${baseTitle} · 新造型`;
         update({ title: nextTitle.slice(0, 80), locked: true });
-        message.info(`已复制为新${meta.label}草稿，修改后点击「创建${meta.label}」保存`);
+        message.info(`已复制为新${meta.label}草稿`);
     };
     const filing = (
         <>

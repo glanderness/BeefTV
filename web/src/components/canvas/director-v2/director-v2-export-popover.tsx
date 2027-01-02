@@ -48,11 +48,11 @@ export function DirectorV2ExportPopover({
                         className="rounded-full px-2 py-0.5 text-[11px] font-medium"
                         style={{ background: "var(--director-chip-bg)", color: "var(--director-hud-muted)" }}
                     >
-                        ¥0 免费导出
+                        本地渲染
                     </span>
                 </div>
                 <p className="text-[11px] leading-relaxed" style={{ color: "var(--director-hud-muted)" }}>
-                    免费导出 3D 首尾帧与 30fps MP4 白模运镜视频到画布，并自动连好草稿节点；回画布可先花几毛钱精修首帧验脸，再手动或直接让右侧助手出正片。
+                    导出 3D 首尾帧与 30fps MP4 白模运镜视频，并生成对应草稿节点。
                 </p>
 
                 {shotCount > 1 ? (
@@ -88,7 +88,7 @@ export function DirectorV2ExportPopover({
                     style={{ background: "var(--director-primary-bg)", color: "var(--director-primary-fg)" }}
                 >
                     {exporting ? <Loader2 className="size-3.5 animate-spin" /> : null}
-                    <span>{exporting ? "正在渲染白模草稿…" : "立即免费导出到画布"}</span>
+                    <span>{exporting ? "正在渲染白模草稿…" : "导出到画布"}</span>
                 </button>
             </div>
 
@@ -153,7 +153,7 @@ export function DirectorV2ExportPopover({
                         }}
                     >
                         <Film className="size-3.5" />
-                        <span>在画布创建预演视频草稿（暂不扣费）</span>
+                        <span>创建预演视频草稿</span>
                     </button>
                 </div>
             ) : null}

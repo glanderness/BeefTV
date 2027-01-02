@@ -289,7 +289,7 @@ export function ChannelModelSettings({
             </div> : <div className="mb-2 flex items-center justify-between gap-3">
                 <div>
                     <div className="text-xs font-medium">模型能力</div>
-                    <div className="mt-0.5 text-[var(--fs-tiny)] text-foreground/42">按服务商要求调整参数，开启需要使用的模型，避免选择器铺开过多条目。</div>
+                    <div className="mt-0.5 text-[var(--fs-tiny)] text-foreground/42">启用需要使用的模型并调整参数</div>
                 </div>
                 <span className="text-[var(--fs-tiny)] text-foreground/35">{channel.models.length} 个模型</span>
             </div>}
@@ -619,7 +619,7 @@ export function ChannelModelSettings({
                                 prefsStore.clearRememberedModel(activeCapability);
                             }
                         }
-                        message.success(`已将 ${activeModel} 设为${defaultTargetLabel}（已在默认模型与画布生效）`);
+                        message.success(`已将 ${activeModel} 设为${defaultTargetLabel}`);
                     };
                     return (
                         <>

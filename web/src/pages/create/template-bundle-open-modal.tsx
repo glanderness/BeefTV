@@ -96,7 +96,7 @@ export function TemplateBundleOpenModal({
                             color: "var(--user-ink-muted)",
                         }}
                     >
-                        将从官方加速地址下载并导入到你的本地工作区。导入查看节点、提示词与示例素材完全免费，不会触发生成扣费。
+                        仅导入示例画布到本地，不触发生成。
                     </div>
                 </div>
             ) : null}

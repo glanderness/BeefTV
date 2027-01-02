@@ -180,7 +180,7 @@ export function DirectorV2TopHud({
                     aria-expanded={openPopover === "export"}
                     disabled={readOnly}
                     onClick={() => onTogglePopover("export")}
-                    title="免费导出 3D 白模运镜草稿到画布，或创建云端动态预演"
+                    title="导出白模草稿或创建云端预演"
                     className="director-btn-spring inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-full px-3 text-[12px] font-semibold disabled:opacity-50"
                     style={{ background: "var(--director-primary-bg)", color: "var(--director-primary-fg)" }}
                 >

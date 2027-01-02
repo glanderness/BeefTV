@@ -753,7 +753,7 @@ export function DirectorV2Workbench({
                                     }}
                                     className="director-btn-spring shrink-0 rounded-full bg-amber-600 px-2.5 py-1 text-[11px] font-medium text-white"
                                 >
-                                    一键改用本地免费深度
+                                    改用本地深度
                                 </button>
                             ) : null}
                         </div>

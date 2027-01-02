@@ -735,7 +735,7 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
                                 icon={<Check size={15} aria-hidden />}
                                 onClick={() => void save()}
                             >
-                                一键保存并启用
+                                保存并启用
                             </Button>
                         )}
                         <Button variant="primary" loading={busy} disabled={protocolLoading} onClick={() => void fetchModels()}>

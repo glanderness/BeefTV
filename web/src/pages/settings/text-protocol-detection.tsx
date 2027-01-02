@@ -62,7 +62,6 @@ export function TextProtocolDetection({ channel, model, current, protocols, disa
     return (
         <div className="space-y-2">
             <div className="flex items-center justify-between gap-3">
-                <p className="text-xs leading-5 text-foreground/58">不确定选哪种，可以每种各试一次。</p>
                 <Popconfirm
                     title="检测哪种接口格式能用？"
                     description={<>会发 {candidates.length} 次简短请求，费用由服务商收取。<br />记录在任务中心。</>}

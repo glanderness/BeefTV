@@ -434,7 +434,7 @@ function TextContent({ node, theme, projectId, readOnly, isEditingContent, texta
                         }}
                     >
                         <Palette className="size-3 shrink-0" aria-hidden="true" />
-                        <span>{l("全画布自动生效 · 无需连线", "Applies to entire canvas · No wiring needed")}</span>
+                        <span>{l("全画布生效", "Applies to canvas")}</span>
                     </span>
                 </div>
             ) : null}

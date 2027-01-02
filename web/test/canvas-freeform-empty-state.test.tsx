@@ -21,7 +21,7 @@ describe("BeefTV freeform canvas empty state", () => {
         const markup = renderToStaticMarkup(<CanvasFreeformEmptyState commands={commands} />);
         expect(markup).toContain("双击画布");
         expect(markup).toContain("自由生成节点");
-        expect(markup).toContain("点击可显示/隐藏画布上的连线");
+        expect(markup).toContain("显示/隐藏连线");
         expect(markup).toContain('aria-label="关闭连线提示"');
         for (const label of ["故事脚本生成", "角色三视图", "全能参考生视频", "音频生视频"]) expect(markup).not.toContain(label);
         expect(markup).toContain('aria-label="添加第一项"');
@@ -34,7 +34,7 @@ describe("BeefTV freeform canvas empty state", () => {
         const markup = renderToStaticMarkup(<CanvasFreeformEmptyState commands={commands} assistantWorking />);
         expect(markup).toContain("导演正在为你搭建画布与分镜…");
         expect(markup).not.toContain("双击画布");
-        expect(markup).not.toContain("点击可显示/隐藏画布上的连线");
+        expect(markup).not.toContain("显示/隐藏连线");
     });
 
     test("does not reintroduce quick starts when an optional command is unavailable", () => {
