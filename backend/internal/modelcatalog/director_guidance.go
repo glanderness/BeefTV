@@ -445,7 +445,11 @@ func deriveBestForTags(capKind, family, modelKey, displayName string, capConfig 
 		case "minimax-h3":
 			add("高性价比日常与带货主力")
 			add("短单元音画同出")
-			add("原生对白与环境音")
+			if videoSupportsOp(capConfig, "inpaint") || videoSupportsOp(capConfig, "replace_element") {
+				add("视频局部精修(擦除/改色/替换/移动)")
+			} else {
+				add("原生对白与环境音")
+			}
 		case "kling-4.5":
 			add("最长45s连续叙事")
 			add("480p样片转1080p正片")
