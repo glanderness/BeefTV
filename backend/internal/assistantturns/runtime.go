@@ -89,12 +89,16 @@ func (s *Service) Extend(userID, canvasID, turnID string, input Input) error {
 		rec.ExternalAssets = mergedExternals
 		for _, pin := range input.SkillPins {
 			found := false
-			for _, existing := range rec.SkillPins {
+			for i, existing := range rec.SkillPins {
 				if existing.SkillID == pin.SkillID {
 					if existing.Identity() != pin.Identity() {
-						return &Error{Reason: "skill_version_conflict", Message: "执行中不能替换同一技能的版本，请在新对话中选择"}
+						if !input.ReplaceSkillPins {
+							return &Error{Reason: "skill_version_conflict", Message: "执行中不能替换同一技能的版本，请在新对话中选择"}
+						}
+						rec.SkillPins[i] = pin
 					}
 					found = true
+					break
 				}
 			}
 			if !found {

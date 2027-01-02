@@ -76,3 +76,28 @@ func TestSessionSkillPinsCoverEarlierRoundsOfSameOwnerAndConversation(t *testing
 		t.Fatalf("session pins must be exactly the earlier owned round: %+v", scope.SessionSkillPins)
 	}
 }
+
+func TestExtendReplaceSkillPinsUpgradesInPlaceWhilePreservingDefaultConflictCheck(t *testing.T) {
+	fx := openTurnFixture(t)
+	v1 := skills.Pin{SkillID: "sk_hot", VersionID: "v1", ContentHash: strings.Repeat("1", 64)}
+	v2 := skills.Pin{SkillID: "sk_hot", VersionID: "v2", ContentHash: strings.Repeat("2", 64)}
+	turnID := "cccc0000dddd0001"
+	if _, err := fx.turns.Begin(fx.userID, fx.canvasID, turnID, assistantturns.Input{SkillPins: []skills.Pin{v1}}); err != nil {
+		t.Fatal(err)
+	}
+	// Default Extend without ReplaceSkillPins still rejects version replacement.
+	if err := fx.turns.Extend(fx.userID, fx.canvasID, turnID, assistantturns.Input{SkillPins: []skills.Pin{v2}}); err == nil {
+		t.Fatal("expected skill_version_conflict when ReplaceSkillPins is false")
+	}
+	// Hot-reload Extend with ReplaceSkillPins=true upgrades the pin in place.
+	if err := fx.turns.Extend(fx.userID, fx.canvasID, turnID, assistantturns.Input{SkillPins: []skills.Pin{v2}, ReplaceSkillPins: true}); err != nil {
+		t.Fatalf("expected ReplaceSkillPins to succeed, got: %v", err)
+	}
+	scope, ok, err := fx.turns.ScopeForHost(fx.userID, turnID)
+	if err != nil || !ok {
+		t.Fatalf("ScopeForHost failed: ok=%v err=%v", ok, err)
+	}
+	if len(scope.SkillPins) != 1 || scope.SkillPins[0].Identity() != v2.Identity() {
+		t.Fatalf("expected upgraded v2 pin, got: %+v", scope.SkillPins)
+	}
+}

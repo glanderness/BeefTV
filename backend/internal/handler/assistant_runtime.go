@@ -123,6 +123,7 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 		var body struct {
 			CanvasID string       `json:"canvasId"`
 			Pins     []skills.Pin `json:"pins"`
+			Replace  bool         `json:"replace,omitempty"`
 		}
 		decoder := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 16384))
 		decoder.DisallowUnknownFields()
@@ -140,7 +141,7 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 			failService(c, err)
 			return
 		}
-		if err := svc.AssistantTurns().Extend(user.ID, body.CanvasID, c.Param("turnId"), assistantturns.Input{SkillPins: validated}); err != nil {
+		if err := svc.AssistantTurns().Extend(user.ID, body.CanvasID, c.Param("turnId"), assistantturns.Input{SkillPins: validated, ReplaceSkillPins: body.Replace}); err != nil {
 			var turnErr *assistantturns.Error
 			if errors.As(err, &turnErr) {
 				status := http.StatusBadRequest
