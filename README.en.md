@@ -17,27 +17,29 @@
 <p align="center">
   <a href="https://github.com/glanderness/BeefTV/stargazers"><img src="https://img.shields.io/github/stars/glanderness/BeefTV?style=flat-square&amp;logo=github&amp;label=Stars&amp;labelColor=303030&amp;color=E86C36" alt="BeefTV GitHub stars"></a>
   <a href="https://github.com/glanderness/BeefTV/releases/latest"><img src="https://img.shields.io/github/v/release/glanderness/BeefTV?style=flat-square&amp;label=Release&amp;labelColor=303030&amp;color=525252" alt="Latest BeefTV release"></a>
-  <a href="QUICKSTART.md#下载与首次打开"><img src="https://img.shields.io/badge/Desktop-macOS%20%7C%20Windows-525252?style=flat-square&amp;labelColor=303030" alt="Desktop support for macOS and Windows"></a>
-  <a href="QUICKSTART.md"><img src="https://img.shields.io/badge/Workspace-Local--first-525252?style=flat-square&amp;labelColor=303030" alt="Local-first workspace"></a>
+  <a href="https://github.com/glanderness/BeefTV/releases/latest"><img src="https://img.shields.io/badge/Desktop-macOS%20%7C%20Windows%20%7C%20Linux-525252?style=flat-square&amp;labelColor=303030" alt="Desktop support for macOS, Windows, and Linux"></a>
+  <a href="https://beeftv.ai/"><img src="https://img.shields.io/badge/Workspace-Web%20%2B%20Local--first-525252?style=flat-square&amp;labelColor=303030" alt="Web Studio and local-first desktop workspace"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Source%20Available-525252?style=flat-square&amp;labelColor=303030" alt="Source-available license; see LICENSE for terms"></a>
 </p>
 
 <p align="center">
-  <a href="https://beeftv.cn/"><img src="assets/readme/button-website.svg" width="180" alt="Visit the BeefTV website"></a>
+  <a href="https://beeftv.ai/"><img src="assets/readme/button-website.svg" width="180" alt="Visit BeefTV Global website (beeftv.ai)"></a>
   <a href="https://github.com/glanderness/BeefTV/releases/latest"><img src="assets/readme/button-download.svg" width="175" alt="Download BeefTV desktop app"></a>
-  <a href="https://beeftv.cn/assets/beeftv-wecom-qr.png"><img src="assets/readme/button-community.svg" width="185" alt="Scan to join the BeefTV community"></a>
+  <a href="https://discord.gg/5cz4yjWY3C"><img src="assets/readme/button-community.svg" width="185" alt="Join the BeefTV Global Discord community"></a>
   <a href="https://x.com/beefnoode"><img src="assets/readme/button-x.svg" width="180" alt="Follow @beefnoode on X"></a>
 </p>
 
 <p align="center">
-  <a href="README.md">简体中文</a> ·
+  <a href="https://app.beeftv.ai/"><strong>Web Studio (Browser)</strong></a> ·
+  <a href="https://beeftv.ai/pricing">Pricing (Pay-as-you-go USD)</a> ·
+  <a href="README.md">简体中文 (beeftv.cn)</a> ·
   <a href="#recent-updates">Recent updates</a> ·
   <a href="#product-demo">Product demo</a> ·
   <a href="#workflows">Workflows</a> ·
   <a href="#beeftv-agent">Agent</a> ·
   <a href="#skills">Skills</a> ·
-  <a href="docs/content/docs/overview/features.mdx">Feature list</a> ·
-  <a href="QUICKSTART.md">Get started</a> ·
+  <a href="https://beeftv.ai/#workflows">Features</a> ·
+  <a href="https://beeftv.ai/">Get started</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
@@ -53,7 +55,7 @@
 
 Thank you to the partners, sponsors, and customers supporting BeefTV's continued development.
 
-If you would also like to sponsor the BeefTV open source project and contribute to the AIGC open source community, see [Commercial licensing and sponsorship](#commercial-licensing-and-sponsorship).
+If you would also like to sponsor the BeefTV source-available project and support the AIGC creator community, see [Commercial licensing and sponsorship](#commercial-licensing-and-sponsorship).
 
 <table>
   <tr><th width="26%" align="center">Acknowledgements</th><th align="center">About</th></tr>
