@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/detachedexec"
 	"infinite-canvas/backend/internal/generation"
 	"infinite-canvas/backend/internal/kernel"
 	"infinite-canvas/backend/internal/model"
@@ -258,6 +259,9 @@ func SpecialTaskOutcome(session taskruntime.Session, run func(*model.Task, conte
 	}
 	if err == nil {
 		return taskruntime.Outcome{Kind: taskruntime.KindCompleted, Applied: true}
+	}
+	if errors.Is(err, detachedexec.ErrDetached) {
+		return taskruntime.Outcome{Kind: taskruntime.KindSuspended, Applied: true}
 	}
 	if errors.Is(err, context.Canceled) {
 		return taskruntime.Outcome{Kind: taskruntime.KindCancelled, Err: err}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"infinite-canvas/backend/internal/detachedexec"
 	"infinite-canvas/backend/internal/mediatools"
 	"io"
 	"math"
@@ -29,9 +30,13 @@ const (
 // It materializes opaque sources, probes tracks, lowers the plan, and writes
 // one bounded MP4. It does not compile a second plan or persist workspace resources.
 type Renderer struct {
-	Sources      SourceOpener
-	FFmpeg       string
-	StallTimeout time.Duration
+	Sources         SourceOpener
+	FFmpeg          string
+	StallTimeout    time.Duration
+	DetachedRoot    string
+	DetachedKey     string
+	IsTaskCancelled func() bool
+	ShouldDetach    func() bool
 }
 
 // RenderedOutput is the local encode result before workspace resource composition.
@@ -64,6 +69,9 @@ func reportProgress(progress Progress, stage string, percent int) error {
 func (r *Renderer) Render(ctx context.Context, plan *Plan, progress Progress) (RenderedOutput, func(), error) {
 	if plan == nil || !plan.HasMedia() {
 		return RenderedOutput{}, nil, ErrNoMedia
+	}
+	if r != nil && strings.TrimSpace(r.DetachedRoot) != "" && strings.TrimSpace(r.DetachedKey) != "" && detachedexec.Enabled() {
+		return r.renderDetached(ctx, plan, progress)
 	}
 	ffmpegBin, err := r.ffmpegBinary()
 	if err != nil {
@@ -399,25 +407,33 @@ func (r *Renderer) materialize(ctx context.Context, plan *Plan) (string, map[str
 		return "", nil, nil, fmt.Errorf("创建临时目录失败: %w", err)
 	}
 	cleanup := func() { _ = os.RemoveAll(tmpDir) }
+	files, err := r.materializeIntoDir(ctx, plan, tmpDir)
+	if err != nil {
+		cleanup()
+		return "", nil, nil, err
+	}
+	return tmpDir, files, cleanup, nil
+}
+
+func (r *Renderer) materializeIntoDir(ctx context.Context, plan *Plan, tmpDir string) (map[string]string, error) {
+	if err := os.MkdirAll(tmpDir, 0o700); err != nil {
+		return nil, fmt.Errorf("创建渲染工作目录失败: %w", err)
+	}
 	sourceKinds := planSourceKinds(plan)
 	files := map[string]string{}
 	for _, sourceID := range plan.SourceIDs() {
 		if err := ctx.Err(); err != nil {
-			cleanup()
-			return "", nil, nil, err
+			return nil, err
 		}
 		if sourceID == "" {
-			cleanup()
-			return "", nil, nil, fmt.Errorf("片段缺少有效媒体引用")
+			return nil, fmt.Errorf("片段缺少有效媒体引用")
 		}
 		if r == nil || r.Sources == nil {
-			cleanup()
-			return "", nil, nil, fmt.Errorf("无法读取时间线引用的媒体，可能已被删除")
+			return nil, fmt.Errorf("无法读取时间线引用的媒体，可能已被删除")
 		}
 		reader, mimeType, err := r.openSource(ctx, sourceID)
 		if err != nil || reader == nil {
-			cleanup()
-			return "", nil, nil, fmt.Errorf("无法读取时间线引用的媒体，可能已被删除")
+			return nil, fmt.Errorf("无法读取时间线引用的媒体，可能已被删除")
 		}
 		var body io.Reader = reader
 		ext := extensionForMIME(mimeType)
@@ -426,8 +442,7 @@ func (r *Renderer) materialize(ctx context.Context, plan *Plan) (string, map[str
 			n, readErr := io.ReadFull(reader, headBuf[:])
 			if readErr != nil && !errors.Is(readErr, io.EOF) && !errors.Is(readErr, io.ErrUnexpectedEOF) {
 				reader.Close()
-				cleanup()
-				return "", nil, nil, fmt.Errorf("读取时间线媒体失败: %w", readErr)
+				return nil, fmt.Errorf("读取时间线媒体失败: %w", readErr)
 			}
 			head := headBuf[:n]
 			ext = materializedSourceExtension(mimeType, head, sourceKinds[sourceID])
@@ -437,27 +452,23 @@ func (r *Renderer) materialize(ctx context.Context, plan *Plan) (string, map[str
 		file, err := os.Create(path)
 		if err != nil {
 			reader.Close()
-			cleanup()
-			return "", nil, nil, fmt.Errorf("写入临时媒体失败: %w", err)
+			return nil, fmt.Errorf("写入临时媒体失败: %w", err)
 		}
 		if _, err := io.Copy(file, body); err != nil {
 			file.Close()
 			reader.Close()
-			cleanup()
-			return "", nil, nil, fmt.Errorf("读取时间线媒体失败: %w", err)
+			return nil, fmt.Errorf("读取时间线媒体失败: %w", err)
 		}
 		if err := file.Close(); err != nil {
 			reader.Close()
-			cleanup()
-			return "", nil, nil, fmt.Errorf("写入临时媒体失败: %w", err)
+			return nil, fmt.Errorf("写入临时媒体失败: %w", err)
 		}
 		if err := reader.Close(); err != nil {
-			cleanup()
-			return "", nil, nil, fmt.Errorf("读取时间线媒体失败: %w", err)
+			return nil, fmt.Errorf("读取时间线媒体失败: %w", err)
 		}
 		files[sourceID] = path
 	}
-	return tmpDir, files, cleanup, nil
+	return files, nil
 }
 
 func planSourceKinds(plan *Plan) map[string]string {

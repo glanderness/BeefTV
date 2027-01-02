@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 
 	"infinite-canvas/backend/internal/assistantruntime"
 	"infinite-canvas/backend/internal/assistantturns"
+	"infinite-canvas/backend/internal/detachedexec"
 	"infinite-canvas/backend/internal/kernel"
 	"infinite-canvas/backend/internal/operations"
 	"infinite-canvas/backend/internal/skills"
@@ -67,8 +69,15 @@ func registerAssistantSkillScriptRoutes(
 			failAssistantProposal(c, err)
 			return
 		}
+		// When detached execution is enabled locally, decouple script execution & finalization
+		// from client HTTP disconnects (e.g. WebView reload) while still detaching immediately
+		// when the HTTP server shuts down so app quit/upgrade never hangs.
+		execCtx := c.Request.Context()
+		if detachedexec.Enabled() && !operations.IsWebMode() {
+			execCtx = detachedexec.ShutdownContext(c.Request.Context())
+		}
 		proposal, result, err := operations.ConfirmSkillScriptProposal(
-			c.Request.Context(),
+			execCtx,
 			svc.Database(),
 			svc.SkillsDomain(),
 			userID,
@@ -78,15 +87,21 @@ func registerAssistantSkillScriptRoutes(
 			payload.AlwaysAllowSession,
 		)
 		if err != nil {
+			if errors.Is(err, detachedexec.ErrDetached) {
+				c.JSON(http.StatusAccepted, gin.H{"code": http.StatusAccepted, "detached": true})
+				return
+			}
 			failAssistantProposal(c, err)
 			return
 		}
 		continuationMsg := ""
 		woken := false
-		if !result.Cancelled && proposal.Status != "cancelled" && c.Request.Context().Err() == nil &&
+		if !result.Cancelled && proposal.Status != "cancelled" &&
 			svc.AssistantTurns().CheckProposalRunnable(userID, payload.CanvasID, turnID) == nil {
 			continuationMsg = formatSkillScriptContinuationMessage(*proposal, *result)
-			woken = wakeHostWithScriptResult(c.Request.Context(), host, payload.CanvasID, proposal, continuationMsg, canvasRaw)
+			wakeCtx, cancelWake := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancelWake()
+			woken = wakeHostWithScriptResult(wakeCtx, host, payload.CanvasID, proposal, continuationMsg, canvasRaw)
 		}
 		ok(c, gin.H{
 			"proposal":            proposal,

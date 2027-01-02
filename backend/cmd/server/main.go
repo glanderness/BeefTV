@@ -17,11 +17,18 @@ import (
 
 	"infinite-canvas/backend/internal/bootstrap"
 	_ "infinite-canvas/backend/internal/database/pgdriver"
+	"infinite-canvas/backend/internal/detachedexec"
 
 	"github.com/gin-gonic/gin"
 )
 
 func main() {
+	if done, err := detachedexec.HandleHelperCommand(os.Args); done {
+		if err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	if err := run(ctx); err != nil {
@@ -58,6 +65,7 @@ func run(ctx context.Context) error {
 			return err
 		}
 	} else {
+		detachedexec.EnableSelfHelper(dataDir)
 		corsMiddleware, corsErr := cors()
 		if corsErr != nil {
 			return corsErr

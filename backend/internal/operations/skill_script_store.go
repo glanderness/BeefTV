@@ -8,14 +8,40 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"gorm.io/gorm"
 
+	"infinite-canvas/backend/internal/detachedexec"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/skills"
 )
+
+var (
+	confirmScriptInFlightMu sync.Mutex
+	confirmScriptInFlight   = map[string]struct{}{}
+)
+
+func tryEnterConfirmScript(userID, proposalID string) bool {
+	key := strings.TrimSpace(userID) + "\x00" + strings.TrimSpace(proposalID)
+	confirmScriptInFlightMu.Lock()
+	defer confirmScriptInFlightMu.Unlock()
+	if _, exists := confirmScriptInFlight[key]; exists {
+		return false
+	}
+	confirmScriptInFlight[key] = struct{}{}
+	return true
+}
+
+func leaveConfirmScript(userID, proposalID string) {
+	key := strings.TrimSpace(userID) + "\x00" + strings.TrimSpace(proposalID)
+	confirmScriptInFlightMu.Lock()
+	delete(confirmScriptInFlight, key)
+	confirmScriptInFlightMu.Unlock()
+}
 
 const (
 	skillScriptProposalOpName    = "skill.script.proposal"
@@ -25,6 +51,8 @@ const (
 
 type SkillScriptProposal struct {
 	ProposalID            string                  `json:"proposalId"`
+	OpID                  string                  `json:"opId,omitempty"`
+	DetachKey             string                  `json:"detachKey,omitempty"`
 	TurnID                string                  `json:"turnId"`
 	CanvasID              string                  `json:"canvasId"`
 	SessionID             string                  `json:"sessionId,omitempty"`
@@ -141,6 +169,95 @@ func LookupSkillScriptProposal(db *gorm.DB, userID, proposalID string) (*SkillSc
 	return &proposal, nil
 }
 
+func canonicalProposalDetachKey(proposalID, opID string) string {
+	if trimmedOp := strings.TrimSpace(opID); trimmedOp != "" {
+		return "op:" + trimmedOp
+	}
+	return "proposal:" + strings.TrimSpace(proposalID)
+}
+
+func LookupScriptProposalByOpID(db *gorm.DB, userID, opID string) (*SkillScriptProposal, error) {
+	opID = strings.TrimSpace(opID)
+	if db == nil || opID == "" {
+		return nil, nil
+	}
+	var recs []model.AgentOpRecord
+	if err := db.Where("user_id = ? AND op = ?", userID, skillScriptProposalOpName).
+		Order("updated_at DESC").Find(&recs).Error; err != nil {
+		return nil, err
+	}
+	for _, rec := range recs {
+		var proposal SkillScriptProposal
+		if err := json.Unmarshal([]byte(rec.ResultJSON), &proposal); err != nil {
+			continue
+		}
+		if strings.TrimSpace(proposal.OpID) == opID {
+			return &proposal, nil
+		}
+	}
+	return nil, nil
+}
+
+func hasRunningOpRecord(db *gorm.DB, userID, opID string) bool {
+	opID = strings.TrimSpace(opID)
+	if db == nil || opID == "" {
+		return false
+	}
+	var rec model.AgentOpRecord
+	err := db.Select("status").Where("user_id = ? AND op_id = ?", userID, opID).First(&rec).Error
+	return err == nil && rec.Status == "running"
+}
+
+// ReconcileDetachedSkillProposal finalizes a running proposal if its detached script already completed on disk.
+func ReconcileDetachedSkillProposal(db *gorm.DB, dataDir, userID string, proposal *SkillScriptProposal) bool {
+	if db == nil || proposal == nil || proposal.Status != "running" || IsWebMode() {
+		return false
+	}
+	if strings.TrimSpace(dataDir) == "" {
+		root := detachedexec.DefaultRoot()
+		if root != "" {
+			dataDir = filepath.Dir(root)
+		}
+	}
+	if strings.TrimSpace(dataDir) == "" {
+		return false
+	}
+	detachKey := strings.TrimSpace(proposal.DetachKey)
+	if detachKey == "" {
+		detachKey = canonicalProposalDetachKey(proposal.ProposalID, proposal.OpID)
+	}
+	res, finished := skills.CollectDetachedSkillResult(dataDir, userID, detachKey, proposal.CanvasID, proposal.ProposalID, proposal.UseWorkspaceOutputDir)
+	if !finished || res == nil {
+		// Only heal orphaned dead-without-exit proposals after a conservative grace window
+		// so we never race with an in-flight proposal launch, and never interfere while an
+		// uncommitted AgentOpRecord is still awaiting replay.
+		if !hasRunningOpRecord(db, userID, proposal.OpID) && skills.IsDetachedSkillRunOrphaned(dataDir, userID, detachKey) {
+			if updatedAt, err := time.Parse(time.RFC3339, proposal.UpdatedAt); err == nil && time.Since(updatedAt) > 15*time.Second {
+				proposal.Status = "failed"
+				proposal.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+				if UpsertSkillScriptProposal(db, userID, *proposal) == nil {
+					skills.CleanupDetachedSkillRun(dataDir, userID, detachKey)
+					return true
+				}
+			}
+		}
+		return false
+	}
+	PersistScriptOutputResources(db, dataDir, userID, proposal.CanvasID, proposal.ProposalID, res)
+	proposal.Status = scriptStatusFromResult(res)
+	proposal.Result = res
+	proposal.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+	if err := UpsertSkillScriptProposal(db, userID, *proposal); err != nil {
+		return false
+	}
+	// Preserve runDir while the parent AgentOpRecord is still "running" so a post-restart
+	// replay can safely finalize the op before removing detached artifacts.
+	if !hasRunningOpRecord(db, userID, proposal.OpID) {
+		skills.CleanupDetachedSkillRun(dataDir, userID, detachKey)
+	}
+	return true
+}
+
 func ListTurnSkillScriptProposals(db *gorm.DB, userID, canvasID, turnID string) ([]SkillScriptProposal, error) {
 	if db == nil || strings.TrimSpace(userID) == "" || strings.TrimSpace(turnID) == "" {
 		return []SkillScriptProposal{}, nil
@@ -158,6 +275,9 @@ func ListTurnSkillScriptProposals(db *gorm.DB, userID, canvasID, turnID string) 
 		var item SkillScriptProposal
 		if json.Unmarshal([]byte(row.ResultJSON), &item) != nil {
 			continue
+		}
+		if item.Status == "running" {
+			ReconcileDetachedSkillProposal(db, "", userID, &item)
 		}
 		out = append(out, item.PublicView())
 	}
@@ -295,9 +415,42 @@ func ProposeOrRunSkillScript(ctx context.Context, db *gorm.DB, skillSvc *skills.
 		sessionID = lookupTurnSessionID(db, userID, turnID)
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
+	opID := strings.TrimSpace(req.DetachKey)
+	var existingRunning *SkillScriptProposal
+	if opID != "" && detachedexec.Enabled() && !IsWebMode() {
+		if existing, lookupErr := LookupScriptProposalByOpID(db, userID, opID); lookupErr == nil && existing != nil {
+			if (existing.Status == "completed" || existing.Status == "failed" || existing.Status == "cancelled") && existing.Result != nil {
+				existingKey := strings.TrimSpace(existing.DetachKey)
+				if existingKey == "" {
+					existingKey = canonicalProposalDetachKey(existing.ProposalID, opID)
+				}
+				skills.CleanupDetachedSkillRun(skillSvc.DataDir(), userID, existingKey)
+				return map[string]any{
+					"canvasId": existing.CanvasID,
+					"status":   existing.Status,
+					"proposal": existing.PublicView(),
+					"result":   existing.Result,
+				}, nil
+			}
+			if existing.Status == "running" {
+				existingRunning = existing
+			}
+		}
+	}
 	proposalID := newSkillScriptProposalID()
+	detachKey := canonicalProposalDetachKey(proposalID, opID)
+	if existingRunning != nil {
+		proposalID = existingRunning.ProposalID
+		if strings.TrimSpace(existingRunning.DetachKey) != "" {
+			detachKey = strings.TrimSpace(existingRunning.DetachKey)
+		} else {
+			detachKey = canonicalProposalDetachKey(proposalID, opID)
+		}
+	}
 	proposal := SkillScriptProposal{
 		ProposalID:            proposalID,
+		OpID:                  opID,
+		DetachKey:             detachKey,
 		TurnID:                strings.TrimSpace(turnID),
 		CanvasID:              strings.TrimSpace(req.CanvasID),
 		SessionID:             sessionID,
@@ -319,7 +472,7 @@ func ProposeOrRunSkillScript(ctx context.Context, db *gorm.DB, skillSvc *skills.
 		CreatedAt:             now,
 		UpdatedAt:             now,
 	}
-	if SkillScriptAutoRunEnabled(db) || (sessionID != "" && IsSessionScriptAllowed(db, userID, req.CanvasID, sessionID, validated.Pin, validated.ScriptPath)) {
+	if existingRunning != nil || SkillScriptAutoRunEnabled(db) || (sessionID != "" && IsSessionScriptAllowed(db, userID, req.CanvasID, sessionID, validated.Pin, validated.ScriptPath)) {
 		proposal.Status = "running"
 		if err := UpsertSkillScriptProposal(db, userID, proposal); err != nil {
 			return nil, AsError(err)
@@ -327,8 +480,12 @@ func ProposeOrRunSkillScript(ctx context.Context, db *gorm.DB, skillSvc *skills.
 		req.ProposalID = proposalID
 		req.SessionID = sessionID
 		req.TurnID = strings.TrimSpace(turnID)
+		req.DetachKey = detachKey
 		res, runErr := skillSvc.ExecuteSkillScript(ctx, userID, req, "")
 		if runErr != nil {
+			if errors.Is(runErr, detachedexec.ErrDetached) {
+				return nil, detachedexec.ErrDetached
+			}
 			proposal.Status = "failed"
 			proposal.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 			_ = UpsertSkillScriptProposal(db, userID, proposal)
@@ -343,6 +500,7 @@ func ProposeOrRunSkillScript(ctx context.Context, db *gorm.DB, skillSvc *skills.
 		if err := UpsertSkillScriptProposal(db, userID, proposal); err != nil {
 			return nil, AsError(err)
 		}
+		skills.CleanupDetachedSkillRun(skillSvc.DataDir(), userID, detachKey)
 		return map[string]any{
 			"canvasId": proposal.CanvasID,
 			"status":   proposal.Status,
@@ -380,8 +538,14 @@ func ConfirmSkillScriptProposal(ctx context.Context, db *gorm.DB, skillSvc *skil
 		return &pub, proposal.Result, nil
 	}
 	if proposal.Status == "running" {
+		if !detachedexec.Enabled() || IsWebMode() {
+			return nil, nil, Conflict("script_already_running", "该脚本正在运行中", nil)
+		}
+	}
+	if !tryEnterConfirmScript(userID, proposal.ProposalID) {
 		return nil, nil, Conflict("script_already_running", "该脚本正在运行中", nil)
 	}
+	defer leaveConfirmScript(userID, proposal.ProposalID)
 	if proposal.SessionID == "" {
 		proposal.SessionID = lookupTurnSessionID(db, userID, turnID)
 	}
@@ -390,6 +554,11 @@ func ConfirmSkillScriptProposal(ctx context.Context, db *gorm.DB, skillSvc *skil
 		if err := RecordSessionScriptAllow(db, userID, proposal.CanvasID, proposal.SessionID, pin, proposal.ScriptPath); err != nil {
 			return nil, nil, AsError(err)
 		}
+	}
+	detachKey := strings.TrimSpace(proposal.DetachKey)
+	if detachKey == "" {
+		detachKey = canonicalProposalDetachKey(proposal.ProposalID, proposal.OpID)
+		proposal.DetachKey = detachKey
 	}
 	proposal.Status = "running"
 	proposal.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
@@ -401,6 +570,7 @@ func ConfirmSkillScriptProposal(ctx context.Context, db *gorm.DB, skillSvc *skil
 		SessionID:             proposal.SessionID,
 		TurnID:                proposal.TurnID,
 		ProposalID:            proposal.ProposalID,
+		DetachKey:             detachKey,
 		Pin:                   pin,
 		ScriptPath:            proposal.ScriptPath,
 		Args:                  proposal.Args,
@@ -410,6 +580,9 @@ func ConfirmSkillScriptProposal(ctx context.Context, db *gorm.DB, skillSvc *skil
 		Note:                  proposal.Note,
 	}, "")
 	if runErr != nil {
+		if errors.Is(runErr, detachedexec.ErrDetached) {
+			return nil, nil, detachedexec.ErrDetached
+		}
 		proposal.Status = "failed"
 		proposal.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 		_ = UpsertSkillScriptProposal(db, userID, *proposal)
@@ -424,6 +597,7 @@ func ConfirmSkillScriptProposal(ctx context.Context, db *gorm.DB, skillSvc *skil
 	if err := UpsertSkillScriptProposal(db, userID, *proposal); err != nil {
 		return nil, nil, AsError(err)
 	}
+	skills.CleanupDetachedSkillRun(skillSvc.DataDir(), userID, detachKey)
 	pub := proposal.PublicView()
 	return &pub, res, nil
 }

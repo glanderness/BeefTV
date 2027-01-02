@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"infinite-canvas/backend/internal/editing"
 	"infinite-canvas/backend/internal/generation"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/modelcatalog"
@@ -151,7 +152,12 @@ func (a taskPersistAdapter) CreateAdmittedContext(ctx context.Context, task *mod
 type taskRuntimeAdapter struct{ s *Service }
 
 func (a taskRuntimeAdapter) IsDraining() bool        { return a.s.IsDraining() }
-func (a taskRuntimeAdapter) StopLocalWait(id string) { a.s.cancelActiveTask(id) }
+func (a taskRuntimeAdapter) StopLocalWait(id string) {
+	a.s.cancelActiveTask(id)
+	if a.s != nil {
+		editing.CancelDetachedRenderInDataDir(a.s.dataDir, id)
+	}
+}
 func (a taskRuntimeAdapter) Dispatch(fn func()) bool { return a.s.runWorkerTask(fn) }
 
 type taskImagesAdapter struct{ s *Service }

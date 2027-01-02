@@ -13,6 +13,7 @@ import (
 
 	localasset "infinite-canvas/backend/internal/asset"
 	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/detachedexec"
 	"infinite-canvas/backend/internal/editing"
 	"infinite-canvas/backend/internal/generation"
 	"infinite-canvas/backend/internal/kernel"
@@ -771,7 +772,20 @@ func ProcessTimelineRender(
 	}()
 	lastProgress := task.Progress
 	resource, err := resources.WithContext(ctx).RecoverOwned(task.UserID, TimelineRenderArtifactIdentity(task.ID), func() (localasset.RecoveredArtifact, error) {
-		rendered, cleanup, renderErr := renderer(task.UserID).Render(ctx, plan, func(stage string, percent int) error {
+		r := renderer(task.UserID)
+		if r != nil && strings.TrimSpace(r.DetachedRoot) != "" {
+			cloned := *r
+			cloned.DetachedKey = task.ID
+			cloned.IsTaskCancelled = func() bool {
+				if repo == nil {
+					return false
+				}
+				current, lookupErr := repo.TaskForUser(task.UserID, task.ID)
+				return lookupErr == nil && current != nil && current.Status == model.TaskStatusCancelled
+			}
+			r = &cloned
+		}
+		rendered, cleanup, renderErr := r.Render(ctx, plan, func(stage string, percent int) error {
 			lastProgress = percent
 			return UpdateTimelineTaskProgress(repo, task, stage, percent)
 		})
@@ -791,6 +805,13 @@ func ProcessTimelineRender(
 		}, nil
 	})
 	if err != nil {
+		if errors.Is(err, detachedexec.ErrDetached) {
+			// 桌面端/服务端退出或重启：释放租约以便重启后立即认领续接，独立 FFmpeg 进程继续在后台编码。
+			if repo != nil && task != nil && strings.TrimSpace(task.LeaseOwner) != "" {
+				_ = repo.ReleaseTaskLease(task.ID, task.LeaseOwner)
+			}
+			return err
+		}
 		if logInfo != nil && plan != nil {
 			specSummary := fmt.Sprintf("render_spec segments=%d audio=%d subtitles=%d size=%dx%d fps=%d durationMs=%d burnSubtitles=%t lastProgress=%d",
 				len(plan.Segments), len(plan.Audio), len(plan.Subtitles), plan.Output.Width, plan.Output.Height, plan.Output.FPS, plan.DurationMs, plan.SubtitleSRT != "", lastProgress)
