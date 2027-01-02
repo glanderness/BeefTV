@@ -267,7 +267,11 @@ func (s *ProviderConfig) UpdateCatalog(authorizationID string, mutate func(confi
 	}
 	if !document.MediaReviewDefaultInitialized {
 		if saved := savedModelSelection(document.Config, "mediaReviewModel"); saved != "" {
-			config["mediaReviewModel"] = saved
+			if defaults.MediaReviewModel != "" && isRetiredOfficialCatalogModel(config["channels"], saved) {
+				config["mediaReviewModel"] = defaults.MediaReviewModel
+			} else {
+				config["mediaReviewModel"] = saved
+			}
 			document.MediaReviewDefaultInitialized = true
 		} else if defaults.MediaReviewModel != "" {
 			config["mediaReviewModel"] = defaults.MediaReviewModel
@@ -281,7 +285,12 @@ func (s *ProviderConfig) UpdateCatalog(authorizationID string, mutate func(confi
 		}
 	} else if document.Config != nil {
 		if selected, exists := document.Config["mediaReviewModel"]; exists {
-			config["mediaReviewModel"] = selected
+			saved, _ := selected.(string)
+			if defaults.MediaReviewModel != "" && isRetiredOfficialCatalogModel(config["channels"], saved) {
+				config["mediaReviewModel"] = defaults.MediaReviewModel
+			} else {
+				config["mediaReviewModel"] = selected
+			}
 		} else {
 			delete(config, "mediaReviewModel")
 		}
@@ -292,6 +301,41 @@ func (s *ProviderConfig) UpdateCatalog(authorizationID string, mutate func(confi
 	}
 	rev, err := s.saveLocalModelConfig(body, document)
 	return rev, err == nil && rev > document.Revision, err
+}
+
+// isRetiredOfficialCatalogModel reports whether selection points to the managed
+// official channel ("beeftv::<model>") and that model is absent from the freshly
+// updated official channel model list (e.g. a retired model series).
+func isRetiredOfficialCatalogModel(channelsAny any, selection string) bool {
+	trimmed := strings.TrimSpace(selection)
+	if !strings.HasPrefix(trimmed, "beeftv::") {
+		return false
+	}
+	modelID := strings.TrimSpace(strings.TrimPrefix(trimmed, "beeftv::"))
+	if modelID == "" {
+		return false
+	}
+	channels, ok := channelsAny.([]any)
+	if !ok {
+		return false
+	}
+	for _, raw := range channels {
+		ch, ok := raw.(map[string]any)
+		if !ok || ch["id"] != "beeftv" {
+			continue
+		}
+		models := ChannelModelIDs(ch["models"])
+		if len(models) == 0 {
+			return false
+		}
+		for _, id := range models {
+			if id == modelID {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 func (s *ProviderConfig) LoadEffectiveModelConfig() (EffectiveModelConfig, ConfigHealth, error) {

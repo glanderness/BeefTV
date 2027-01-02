@@ -5,7 +5,7 @@ import type { PortraitTextureSettings } from "@/lib/canvas/canvas-portrait-textu
 import type { StyleExecutionPlan } from "@/lib/canvas/style-profile";
 import type { CameraControlOptions } from "@/lib/canvas/camera-prompt-library";
 import type { SrtEntry, SubtitleHighlight, SubtitleStyle } from "@/types/timeline";
-import type { CompileFactsResult, FactOutputMode, MediaFactIR } from "@/services/api/operations";
+import type { CompileFactsResult, FactOutputMode, FactRewriteMode, MediaFactIR } from "@/services/api/operations";
 
 export type CanvasVideoReversePromptState = {
     sourceNodeId: string;
@@ -21,7 +21,9 @@ export type CanvasVideoReversePromptState = {
     preserveComposition?: boolean;
     replacementSubject?: string;
     replacementSetting?: string;
+    rewriteMode?: FactRewriteMode;
     compiled?: CompileFactsResult;
+    compiledCache?: Record<string, CompileFactsResult>;
 };
 
 export type MediaConversionNodeState = {

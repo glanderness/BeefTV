@@ -365,6 +365,8 @@ export type CompiledStoryboardRow = {
     audioNote: string;
 };
 
+export type FactRewriteMode = "auto" | "llm" | "template";
+
 export type CompileFactsResult = {
     outputMode: FactOutputMode;
     targetFamily: string;
@@ -375,6 +377,8 @@ export type CompileFactsResult = {
     framePrompt?: string;
     videoPrompt?: string;
     storyboardRows?: CompiledStoryboardRow[];
+    rewriteMode?: "llm" | "template";
+    rewriteModel?: string;
 };
 
 export type AnalyzeMediaFactsResult = {
@@ -405,6 +409,7 @@ export async function analyzeMediaFacts(input: {
     preserveComposition?: boolean;
     replacementSubject?: string;
     replacementSetting?: string;
+    rewriteMode?: FactRewriteMode;
     signal?: AbortSignal;
 }) {
     return executeWorkspaceOperation<AnalyzeMediaFactsResult>(
@@ -426,6 +431,7 @@ export async function analyzeMediaFacts(input: {
                 ...(input.preserveComposition !== undefined ? { preserveComposition: input.preserveComposition } : {}),
                 ...(input.replacementSubject ? { replacementSubject: input.replacementSubject } : {}),
                 ...(input.replacementSetting ? { replacementSetting: input.replacementSetting } : {}),
+                ...(input.rewriteMode ? { rewriteMode: input.rewriteMode } : {}),
             },
         },
         input.signal,
@@ -443,6 +449,7 @@ export async function compileMediaFacts(input: {
     preserveComposition?: boolean;
     replacementSubject?: string;
     replacementSetting?: string;
+    rewriteMode?: FactRewriteMode;
     signal?: AbortSignal;
 }) {
     return executeWorkspaceOperation<CompileFactsResult>(
@@ -459,6 +466,7 @@ export async function compileMediaFacts(input: {
                 ...(input.preserveComposition !== undefined ? { preserveComposition: input.preserveComposition } : {}),
                 ...(input.replacementSubject ? { replacementSubject: input.replacementSubject } : {}),
                 ...(input.replacementSetting ? { replacementSetting: input.replacementSetting } : {}),
+                ...(input.rewriteMode ? { rewriteMode: input.rewriteMode } : {}),
             },
         },
         input.signal,

@@ -6,6 +6,7 @@ import {
     buildAnchorDraftNodesFromReversePrompt,
     buildClonePipelineGroupFromReversePrompt,
     buildDownstreamVideoNodesFromReversePrompt,
+    buildReverseCompileCacheKey,
     buildReversePromptResultTitle,
 } from "@/lib/canvas/video-reverse-prompt";
 import { generationErrorMessage } from "@/lib/generation-error";
@@ -114,6 +115,17 @@ export async function runCanvasVideoReversePrompt(
         const liveNode = deps.nodesRef.current.find((item) => item.id === resultId);
         if (!liveNode) return;
         const finalizedTitle = buildReversePromptResultTitle(node.title || "视频", compiled.outputMode, options.targetModel, deps.config);
+        const initialCacheKey = buildReverseCompileCacheKey({
+            outputMode: compiled.outputMode,
+            targetModel: options.targetModel,
+            includeNegative: options.includeNegative,
+            includeAudio: options.includeAudio,
+            separateLocks: options.separateLocks,
+            preserveComposition: options.preserveComposition,
+            replacementSubject: options.replacementSubject,
+            replacementSetting: options.replacementSetting,
+            rewriteMode: "auto",
+        });
         const finalizedNode: CanvasNodeData = {
             ...liveNode,
             title: finalizedTitle,
@@ -138,7 +150,9 @@ export async function runCanvasVideoReversePrompt(
                     preserveComposition: options.preserveComposition,
                     replacementSubject: options.replacementSubject,
                     replacementSetting: options.replacementSetting,
+                    rewriteMode: "auto",
                     compiled,
+                    compiledCache: { [initialCacheKey]: compiled },
                 },
             },
         };

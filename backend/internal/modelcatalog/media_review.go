@@ -437,7 +437,7 @@ func buildMediaReviewResponsesContentPart(item MediaReviewItem) (map[string]any,
 	}
 	switch modality {
 	case "video":
-		return map[string]any{"type": "input_video", "video_url": mediaRef, "fps": 1}, true
+		return map[string]any{"type": "input_video", "video_url": mediaRef, "fps": 2}, true
 	case "audio":
 		return map[string]any{"type": "input_audio", "audio_url": mediaRef}, true
 	default:
@@ -496,8 +496,8 @@ func BuildMultiMediaReviewResponsesRequest(provider assistant.Provider, items []
 	return map[string]any{
 		"model":             provider.Model,
 		"instructions":      system,
-		"reasoning":         map[string]any{"effort": "low"},
-		"max_output_tokens": 8192,
+		"reasoning":         map[string]any{"effort": "minimal"},
+		"max_output_tokens": 16384,
 		"input": []any{
 			map[string]any{
 				"role":    "user",
@@ -505,4 +505,29 @@ func BuildMultiMediaReviewResponsesRequest(provider assistant.Provider, items []
 			},
 		},
 	}, true
+}
+
+const preferredFactRewriteModel = "beeftv::deepseek-v4.1-flash"
+
+// ResolveFactRewriteProvider resolves a fast, low-cost OpenAI-compatible text
+// model for adapting MediaFactIR into target-video-model native prompt prose.
+// Prefers beeftv::deepseek-v4.1-flash when enabled, falling back to the
+// workspace's configured assistantModel or textModel.
+func ResolveFactRewriteProvider(snapshot AssistantConfigSnapshot, lookup ManagedCredentialLookup) (assistant.Provider, string) {
+	candidates := []string{preferredFactRewriteModel, snapshot.AssistantModel, snapshot.TextModel}
+	for _, key := range candidates {
+		trimmed := strings.TrimSpace(key)
+		if trimmed == "" {
+			continue
+		}
+		provider, reason := ResolveAssistantChannelModel(snapshot, trimmed, lookup)
+		if reason != "" {
+			continue
+		}
+		proto := strings.ToLower(strings.TrimSpace(provider.Protocol))
+		if proto == "" || proto == "chat-completion" || proto == "responses" || proto == "openai-response" {
+			return provider, ""
+		}
+	}
+	return assistant.Provider{}, AssistantReasonModelNotConfigured
 }

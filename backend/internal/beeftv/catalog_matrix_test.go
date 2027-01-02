@@ -80,8 +80,8 @@ func TestFetchedBeefTVCatalogInitializesDeepSeekAssistantDefault(t *testing.T) {
 }
 
 func TestApplyCatalogInitializesOmniMediaReviewDefaultOnceAndPreservesUserChoice(t *testing.T) {
-	if DefaultManagedMediaReviewModel != "qwen3.8-omni-flash" {
-		t.Fatalf("media review default = %q, want qwen3.8-omni-flash", DefaultManagedMediaReviewModel)
+	if DefaultManagedMediaReviewModel != "coze-2-2-turbo-261215" {
+		t.Fatalf("media review default = %q, want coze-2-2-turbo-261215", DefaultManagedMediaReviewModel)
 	}
 	omniCatalog := []CatalogModel{
 		{
@@ -90,7 +90,7 @@ func TestApplyCatalogInitializesOmniMediaReviewDefaultOnceAndPreservesUserChoice
 		},
 		{
 			ID:                     DefaultManagedMediaReviewModel,
-			SupportedEndpointTypes: []string{"openai"},
+			SupportedEndpointTypes: []string{"openai-response", "openai"},
 			InputModalities:        []string{"text", "image", "audio", "video"},
 		},
 	}
@@ -132,7 +132,7 @@ func TestApplyCatalogInitializesOmniMediaReviewDefaultOnceAndPreservesUserChoice
 	}
 
 	// 3. Explicit clear by user after initialization must survive future refreshes.
-	if err := existingStore.SaveLocalModelConfig([]byte(`{"assistantModel":"beeftv::deepseek-v4.1-flash","mediaReviewModel":"","channels":[{"id":"beeftv","models":["deepseek-v4.1-flash","qwen3.8-omni-flash"]}]}`)); err != nil {
+	if err := existingStore.SaveLocalModelConfig([]byte(`{"assistantModel":"beeftv::deepseek-v4.1-flash","mediaReviewModel":"","channels":[{"id":"beeftv","models":["deepseek-v4.1-flash","coze-2-2-turbo-261215"]}]}`)); err != nil {
 		t.Fatal(err)
 	}
 	if err := applyCatalog(existingStore, omniCatalog, "42", "42", ""); err != nil {
@@ -175,7 +175,7 @@ func TestApplyCatalogInitializesOmniMediaReviewDefaultOnceAndPreservesUserChoice
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := aliasStore.SaveLocalModelConfig([]byte(`{"channels":[{"id":"beeftv","modelAliases":{"qwen3.8-omni-flash":"ali-omni-alias"}}]}`)); err != nil {
+	if err := aliasStore.SaveLocalModelConfig([]byte(`{"channels":[{"id":"beeftv","modelAliases":{"coze-2-2-turbo-261215":"ali-omni-alias"}}]}`)); err != nil {
 		t.Fatal(err)
 	}
 	aliasedCatalog := []CatalogModel{

@@ -582,7 +582,7 @@ func TestMediaDiscoveryExplainsEvidenceAndInspectionModes(t *testing.T) {
 			continue
 		}
 		if descriptor.ID == "media.compile_facts" {
-			if descriptor.Replay != "safe" || !slices.Contains(schema.Required, "factIR") {
+			if descriptor.Replay != "unsafe" || !slices.Contains(schema.Required, "factIR") {
 				t.Fatal("media.compile_facts discovery contract mismatch")
 			}
 			continue

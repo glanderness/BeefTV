@@ -7,6 +7,12 @@ import { isDedicatedMediaToolCapability, type MediaCapabilities } from "@/lib/me
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import type { FactOutputMode } from "@/services/api/operations";
 import {
+    buildReverseCompileCacheKey as buildReverseCompileCacheKeyWithFamily,
+    isTemplateOnlyReverseCompile as isTemplateOnlyReverseCompileWithFamily,
+    mergeReverseCompileCache,
+} from "@/lib/canvas/video-reverse-prompt-cache";
+export { mergeReverseCompileCache };
+import {
     encodeChannelModel,
     isChannelModelValue,
     modelDisplayName,
@@ -940,4 +946,12 @@ export function buildClonePipelineGroupFromReversePrompt(
         connections,
         previewQuality,
     };
+}
+
+export function isTemplateOnlyReverseCompile(input: Parameters<typeof isTemplateOnlyReverseCompileWithFamily>[0]): boolean {
+    return isTemplateOnlyReverseCompileWithFamily(input, inferTargetDialectFamily);
+}
+
+export function buildReverseCompileCacheKey(input: Parameters<typeof buildReverseCompileCacheKeyWithFamily>[0]): string {
+    return buildReverseCompileCacheKeyWithFamily(input, inferTargetDialectFamily);
 }
