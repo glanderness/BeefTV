@@ -12,6 +12,8 @@ func TestEveryDeclaredVideoContractHasKnownProtocolAndValidLimits(t *testing.T) 
 		"image_to_video":     true,
 		"reference_to_video": true,
 		"audio_to_video":     true,
+		"inpaint":            true,
+		"replace_element":    true,
 	}
 	for _, contract := range videoContracts {
 		if len(contract.Models) == 0 || !knownProtocol(contract.Protocol) {
@@ -50,8 +52,8 @@ func TestMiniMaxH3BeefTVVideoContract(t *testing.T) {
 	if contract.Protocol != "newapi-channel-2" || !contract.InlineMedia || contract.AllowSuffix || !contract.GenerateAudio {
 		t.Fatalf("unexpected minimax-h3-beeftv flags: %#v", contract)
 	}
-	if !slices.Equal(contract.Resolutions, []string{"480p", "768p"}) {
-		t.Fatalf("resolutions = %v, want [480p 768p]", contract.Resolutions)
+	if !slices.Equal(contract.Resolutions, []string{"480p", "768p", "1080p"}) {
+		t.Fatalf("resolutions = %v, want [480p 768p 1080p]", contract.Resolutions)
 	}
 	if !slices.Equal(contract.Ratios, []string{"16:9", "9:16", "1:1", "4:3", "3:4", "21:9"}) {
 		t.Fatalf("ratios = %v, want [16:9 9:16 1:1 4:3 3:4 21:9]", contract.Ratios)
@@ -62,8 +64,8 @@ func TestMiniMaxH3BeefTVVideoContract(t *testing.T) {
 	if contract.MaxReferences["image"] != 9 || contract.MaxReferences["video"] != 3 || contract.MaxReferences["audio"] != 3 {
 		t.Fatalf("maxReferences = %+v, want image=9 video=3 audio=3", contract.MaxReferences)
 	}
-	if !slices.Equal(contract.Operations, []string{"text_to_video", "image_to_video", "reference_to_video"}) {
-		t.Fatalf("operations = %v, want [text_to_video image_to_video reference_to_video]", contract.Operations)
+	if !slices.Equal(contract.Operations, []string{"text_to_video", "image_to_video", "reference_to_video", "audio_to_video", "inpaint", "replace_element"}) {
+		t.Fatalf("operations = %v, want [text_to_video image_to_video reference_to_video audio_to_video inpaint replace_element]", contract.Operations)
 	}
 	if _, ok := BeefTVVideoContract("minimax-h3-beeftv-extra"); ok {
 		t.Fatal("minimax-h3-beeftv must not match unknown suffix")

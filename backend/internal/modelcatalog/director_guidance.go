@@ -313,6 +313,31 @@ func deriveSampleResolution(capKind string, capConfig map[string]any) string {
 	return ""
 }
 
+func capHasOperation(capConfig map[string]any, target string) bool {
+	if capConfig == nil {
+		return false
+	}
+	ops, ok := capConfig["operations"]
+	if !ok {
+		return false
+	}
+	switch list := ops.(type) {
+	case []string:
+		for _, item := range list {
+			if strings.EqualFold(strings.TrimSpace(item), target) {
+				return true
+			}
+		}
+	case []any:
+		for _, item := range list {
+			if s, ok := item.(string); ok && strings.EqualFold(strings.TrimSpace(s), target) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func isH3Family(id string) bool {
 	if strings.Contains(id, "minimax-h3") || strings.Contains(id, "h3-max") || strings.Contains(id, "hailuo") {
 		return true
@@ -445,7 +470,11 @@ func deriveBestForTags(capKind, family, modelKey, displayName string, capConfig 
 		case "minimax-h3":
 			add("高性价比日常与带货主力")
 			add("短单元音画同出")
-			add("原生对白与环境音")
+			if capHasOperation(capConfig, "inpaint") || capHasOperation(capConfig, "replace_element") {
+				add("视频局部精修(擦除/改色/替换/移动)")
+			} else {
+				add("原生对白与环境音")
+			}
 		case "kling-4.5":
 			add("最长45s连续叙事")
 			add("480p样片转1080p正片")

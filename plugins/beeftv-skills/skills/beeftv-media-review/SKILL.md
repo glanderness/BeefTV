@@ -56,7 +56,7 @@ description: 当需要验收 BeefTV 画布上生成的图片、视频、音频�
    - 当用户通过画布/看图器/多轨时间线预览的**框选直接评论**引用了画面局部区域（引用头会附带精确时间点 `时间 MM:SS.s`、`region={"x":...,"y":...,"width":...,"height":...}` 或 `maskRegion`、以及时间线命中的主画面/叠画层/字幕片段 ID）：
      - **去角标/水印/字幕/隐私目标**：直接调用 `canvas.video.smart_erase`（`eraseType: "subtitle" | "watermark" | "privacy"`，可先 `estimateOnly: true` 估价），把引用里的归一化 `region` 原样传入 `eraseMethod: "custom"` + `region`（去角标/文字水印首选 `watermarkModel: "basic"`）；
      - **叠画卡片/画中画挡字或位置不对**：直接根据命中的叠画片段 ID 调 `canvas.timeline.update` 调整该片段 `overlay.x / y / width / height / shape / opacity`，0 元立改；
-     - **局部物体替换/换装/去穿帮物体（非字幕水印）**：按 `region` 与 `timestampSec` 对对应视频节点发起视频编辑（如 `happywan` 的元素替换 `replace_element` / `seedance-2.5` 多模态视频参考编辑），或先修对应关键帧图片再局部重拍，费用先透明报价确认后提交。
+     - **局部物体替换/换装/去穿帮物体（非字幕水印）**：优先对 `≤15s` 镜头调用自部署 **`minimax-h3-beeftv`** 的视频局部精修（`videoEditOperation: "inpaint"` 或 `"replace_element"`，支持自然语言自动追踪擦除/改色换材质/替换物体/移动位置，锁死背景与原声、性价比最高）；超 `15s` 长镜或复杂多图换角再选用 `happywan` 的元素替换（`replace_element`）或 `seedance-2.5` 多模态视频参考编辑，费用先透明报价确认后提交。
 5. **表演构图已过关仅清晰度不够 → 只升清、绝不新种子重渲**：调用 `canvas.media.upscale` 提清（同提示词换高清从头重渲会变成另一场表演，保不住已通过的演技）。
 
 ### 3.2 精准定向改词表（重拍时保住已合格部分，一次修齐所有明确缺陷）

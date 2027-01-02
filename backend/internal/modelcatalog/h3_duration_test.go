@@ -49,8 +49,11 @@ func TestMiniMaxH3BeefTVLocalVideoContractPreservesRef2VAAndAudio(t *testing.T) 
 	if !got.Video.GenerateAudio.Supported || !got.Video.GenerateAudio.Default {
 		t.Fatalf("generateAudio = %+v, want Supported=true Default=true", got.Video.GenerateAudio)
 	}
-	if len(got.Video.Resolutions) != 2 || got.Video.Resolutions[0] != "480p" || got.Video.Resolutions[1] != "768p" {
-		t.Fatalf("resolutions = %v, want [480p 768p]", got.Video.Resolutions)
+	if len(got.Video.Resolutions) != 3 || got.Video.Resolutions[0] != "480p" || got.Video.Resolutions[1] != "768p" || got.Video.Resolutions[2] != "1080p" {
+		t.Fatalf("resolutions = %v, want [480p 768p 1080p]", got.Video.Resolutions)
+	}
+	if !capHasOperation(map[string]any{"operations": got.Video.Operations}, "inpaint") || !capHasOperation(map[string]any{"operations": got.Video.Operations}, "replace_element") {
+		t.Fatalf("operations = %v, want inpaint and replace_element included", got.Video.Operations)
 	}
 	if got.Video.Duration.Min != 5 || got.Video.Duration.Max != 15 || got.Video.Duration.Default != 5 {
 		t.Fatalf("duration = %+v, want 5..15 default 5", got.Video.Duration)
