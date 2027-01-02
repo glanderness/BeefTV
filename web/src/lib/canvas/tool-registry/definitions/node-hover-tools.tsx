@@ -6,6 +6,7 @@ import { isFileUploadOverlayActive } from "@/lib/canvas/canvas-file-upload";
 import { canvasNodeFailureView } from "@/lib/canvas/canvas-node-failure-view";
 import { registerToolbarTools, type ToolContext, type ToolDefinition } from "@/lib/canvas/tool-registry";
 import { canUseVideoCropTool } from "@/services/video-resource-derive";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { entityCategoryShortLabel } from "@/lib/entity-card";
 import { CanvasNodeType } from "@/types/canvas";
 import { canOpenCanvasNodePromptPanel } from "@/lib/canvas/canvas-node-semantics";
@@ -340,6 +341,25 @@ export const nodeHoverToolbarTools: ToolDefinition[] = [
         applicable: (ctx) => hasVideo(ctx) && !simpleMode(ctx),
         disabled: (ctx) => ctx.trimmingVideo,
         run: (ctx) => ctx.handlers.onNodeStemSeparation(ctx.node!),
+    },
+    {
+        id: "trimAudioSegments",
+        workflow: { operationId: "audio.trim", outputType: "audio" },
+        toolbar: "node-hover",
+        category: "node-state",
+        label: (ctx) => ctx.trimmingVideo ? l("正在剪辑音频", "Trimming audio") : l("裁剪或按切点拆分音频，原音频保留不变", "Trim or split audio into new nodes while keeping the original"),
+        displayLabel: (ctx) => ctx.trimmingVideo ? l("处理中", "Working…") : l("裁剪/分段", "Trim / Split"),
+        icon: (ctx) => ctx.trimmingVideo ? <LoaderCircle className="size-3.5 animate-spin" /> : <Scissors className="size-3.5" />,
+        defaultVisible: true,
+        defaultOrder: 46.94,
+        nodeToolbar: {
+            group: "primary",
+            order: 12,
+            get description() { return l("免费本地裁剪或按切点拆分为多条独立音频，原音频不变", "Free local trim or split into separate audio nodes without changing the original"); },
+        },
+        applicable: (ctx) => hasAudio(ctx) && !isWebWorkspaceMode(),
+        disabled: (ctx) => ctx.trimmingVideo,
+        run: (ctx) => ctx.handlers.onNodeTrimVideoSegments(ctx.node!),
     },
     {
         id: "stemSeparation",

@@ -263,6 +263,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
         emotionNodeId,
         extractAudioFromVideo,
         inlineTrimRunning,
+        openInlineVideoTrim,
         maskEditImageNode,
         maskEditNodeId,
         saveAnnotatedImageNode,
@@ -829,6 +830,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                 onVideoDubbing={readOnly ? undefined : mediaTools.openVideoDubbing}
                 onVideoTranslation={readOnly ? undefined : mediaTools.openVideoTranslation}
                 onSendToTimeline={readOnly ? undefined : (node) => dialogs.setTimelineNodeId(node.id)}
+                onTrimAudio={readOnly ? undefined : openInlineVideoTrim}
                 onSaveAsEntityCard={readOnly ? undefined : (node, category) => dialogs.setSaveAsEntityCardTarget({ nodeId: node.id, category })}
             />
 

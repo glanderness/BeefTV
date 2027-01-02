@@ -152,7 +152,7 @@ describe("canvas timeline persistence", () => {
         expect(closed).toBe(true);
     });
 
-    test("timeline dialog renders clean title and wires guarded close and save controls", () => {
+    test("timeline dialog renders clean title and wires guarded close and save controls", async () => {
         const tlNode: CanvasNodeData = {
             id: "tl-1",
             type: CanvasNodeType.Timeline,
@@ -184,9 +184,10 @@ describe("canvas timeline persistence", () => {
         expect(modalCalls).toHaveLength(1);
         expect(inspectorCalls).toHaveLength(1);
         (modalCalls[0]?.onCancel as () => void)();
+        await new Promise((resolve) => setTimeout(resolve, 10));
         expect(closeCount).toBe(1);
         expect(typeof inspectorCalls[0]?.onAbortExport).toBe("function");
-        expect(typeof inspectorCalls[0]?.onSave).toBe("function");
+        expect(inspectorCalls[0]?.autoSaveStatus).toBe("idle");
         expect(typeof canvasThemes.dark.toolbar.border).toBe("string");
     });
 });

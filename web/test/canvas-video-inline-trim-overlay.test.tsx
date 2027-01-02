@@ -92,7 +92,7 @@ describe("CanvasVideoInlineTrim", () => {
         expect(html).toContain("data-canvas-node-panel");
         expect(html).toContain("canvas-video-trim-overlay");
         expect(html).toContain('style="left:0;top:0;transform:translate3d(');
-        expect(html).toContain("width:540px");
+        expect(html).toContain("width:560px");
         expect(html).toContain('aria-label="视频片段剪辑"');
         expect(html).toContain('aria-label="确认剪辑"');
     });

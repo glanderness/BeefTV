@@ -1005,7 +1005,7 @@ paths:
   /resources/{id}/trim:
     post:
       tags: [resources]
-      summary: 按一个或多个时间区间剪辑或分段当前用户的本地视频资源
+      summary: 按一个或多个时间区间剪辑或分段当前用户的本地视频或音频资源
       parameters:
         - in: path
           name: id

@@ -275,6 +275,11 @@ func (s *Service) TrimVideo(ctx context.Context, userID, resourceID string, req 
 	}
 	src, err := s.requireReadyCloudVideo(ctx, userID, resourceID)
 	if err != nil {
+		if s != nil && s.space != nil {
+			if raw, lookupErr := s.space.LookupResource(ctx, userID, resourceID); lookupErr == nil && raw != nil && localasset.NormalizeKind(raw.Kind, raw.MimeType) == "audio" {
+				return nil, kernel.Forbidden("网页版云端暂不支持音频裁剪，请在桌面端使用")
+			}
+		}
 		return nil, err
 	}
 	baseKey := scopedCloudKey(userID, "trim", "ranges:"+strings.Join(parts, ","), idempotencyKey, src.ID, src.ETag)

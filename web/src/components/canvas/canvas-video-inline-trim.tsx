@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerE
 import { Check, LoaderCircle, Pause, Play, X } from "lucide-react";
 
 import { CanvasNodePanelOverlay } from "@/components/canvas/canvas-workspace-overlays";
+import { CanvasAudioInlineWaveform } from "@/components/canvas/canvas-audio-inline-waveform";
 import { CanvasVideoInlineSplit, type CanvasVideoInlineSplitHandle } from "@/components/canvas/canvas-video-inline-split";
 import "./canvas-video-inline-split.css";
 import {
@@ -28,7 +29,7 @@ import { formatCanvasVideoRetakeTime } from "@/lib/canvas/canvas-video-retake";
 import { cacheResourceObjectUrl } from "@/services/resource-blob-cache";
 import { resourceIdFromStorageKey } from "@/services/api/resources";
 import { resolveMediaUrl } from "@/services/file-storage";
-import type { CanvasNodeData, Position, ViewportTransform } from "@/types/canvas";
+import { CanvasNodeType, type CanvasNodeData, type Position, type ViewportTransform } from "@/types/canvas";
 
 type CanvasVideoInlineTrimProps = {
     node: CanvasNodeData;
@@ -74,7 +75,7 @@ export function CanvasVideoInlineTrimOverlay({ viewport, containerRef, dragOffse
             node={editor.node}
             viewport={viewport}
             containerRef={containerRef}
-            panelMinWidth={editor.onRetake ? 440 : 520}
+            panelMinWidth={editor.onRetake ? 440 : 560}
             panelMaxWidth={editor.onRetake ? 660 : 920}
             panelWidthScale={1.5}
             panelHeight={editor.onRetake ? CANVAS_VIDEO_RETAKE_PANEL_HEIGHT : CANVAS_VIDEO_TRIM_PANEL_HEIGHT}
@@ -91,12 +92,14 @@ export function CanvasVideoInlineTrimOverlay({ viewport, containerRef, dragOffse
 }
 
 export function CanvasVideoInlineTrim({ node, busy, onCancel, onConfirm, onSplitConfirm, onRetake }: CanvasVideoInlineTrimProps) {
-    const retake = Boolean(onRetake);
+    const isAudio = node.type === CanvasNodeType.Audio;
+    const retake = !isAudio && Boolean(onRetake);
     const supportsSplit = !retake && Boolean(onSplitConfirm);
     const timelineRef = useRef<HTMLDivElement>(null);
     const dragRef = useRef<DragSession | null>(null);
     const splitRef = useRef<CanvasVideoInlineSplitHandle>(null);
     const retakePreviewRef = useRef<HTMLVideoElement>(null);
+    const audioPreviewRef = useRef<HTMLAudioElement>(null);
     const userAdjustedRef = useRef(false);
     const skipBlurCommitRef = useRef(false);
     const restoreFocusFieldRef = useRef<EditableTimeField | null>(null);
@@ -159,6 +162,10 @@ export function CanvasVideoInlineTrim({ node, busy, onCancel, onConfirm, onSplit
 
     useEffect(() => {
         setFrames([]);
+        if (isAudio) {
+            setFrameStatus(videoUrl ? "ready" : "unavailable");
+            return;
+        }
         setFrameStatus(videoUrl ? "loading" : "unavailable");
         if (!videoUrl || typeof document === "undefined") return;
         let cancelled = false;
@@ -209,13 +216,15 @@ export function CanvasVideoInlineTrim({ node, busy, onCancel, onConfirm, onSplit
             source.removeAttribute("src");
             source.load();
         };
-    }, [videoUrl]);
+    }, [isAudio, videoUrl]);
+
+    const getPreviewElement = () => (isAudio ? audioPreviewRef.current : retake ? retakePreviewRef.current : canvasNodeVideo(node.id));
 
     const isSplitMode = supportsSplit && editorMode === "split";
     const splitRanges = useMemo(() => (isSplitMode ? inlineVideoSplitRanges(splitPoints, durationMs) : []), [durationMs, isSplitMode, splitPoints]);
 
     useEffect(() => {
-        const preview = retake ? retakePreviewRef.current : canvasNodeVideo(node.id);
+        const preview = getPreviewElement();
         if (!preview) return;
         preview.muted = false;
         preview.loop = false;
@@ -232,11 +241,16 @@ export function CanvasVideoInlineTrim({ node, busy, onCancel, onConfirm, onSplit
             preview.removeEventListener("timeupdate", handleTimeUpdate);
             preview.removeEventListener("pause", handlePause);
         };
-    }, [durationMs, isSplitMode, node.id, range.endMs, range.startMs, retake]);
+    }, [durationMs, isAudio, isSplitMode, node.id, range.endMs, range.startMs, retake, videoUrl]);
 
     useEffect(() => {
+        setPlaying(false);
+        if (isAudio) {
+            const audioEl = audioPreviewRef.current;
+            return () => audioEl?.pause();
+        }
         if (!retake) return () => canvasNodeVideo(node.id)?.pause();
-    }, [node.id, retake]);
+    }, [isAudio, node.id, retake, videoUrl]);
 
     useEffect(() => {
         if (editingField) {
@@ -257,10 +271,10 @@ export function CanvasVideoInlineTrim({ node, busy, onCancel, onConfirm, onSplit
     const selectedDuration = Math.max(0, range.endMs - range.startMs);
     const fallbackFrame = canvasNodeVideoPreviewUrl(node);
     const visibleFrames = useMemo(() => Array.from({ length: FRAME_COUNT }, (_, index) => frames[index] || frames[0] || fallbackFrame), [fallbackFrame, frames]);
-    const showFrameStatus = !visibleFrames.some(Boolean);
+    const showFrameStatus = !isAudio && !visibleFrames.some(Boolean);
 
     const seekPreview = (timeMs: number) => {
-        const preview = retake ? retakePreviewRef.current : canvasNodeVideo(node.id);
+        const preview = getPreviewElement();
         if (preview?.readyState) preview.currentTime = Math.max(0, timeMs) / 1000;
     };
 
@@ -420,7 +434,7 @@ export function CanvasVideoInlineTrim({ node, busy, onCancel, onConfirm, onSplit
     };
 
     const togglePlayback = () => {
-        const preview = retake ? retakePreviewRef.current : canvasNodeVideo(node.id);
+        const preview = getPreviewElement();
         if (!preview) return;
         if (!preview.paused) {
             preview.pause();
@@ -558,6 +572,15 @@ export function CanvasVideoInlineTrim({ node, busy, onCancel, onConfirm, onSplit
         </div>
     ) : null;
 
+    const audioStrip = isAudio ? (
+        <CanvasAudioInlineWaveform
+            audioUrl={videoUrl}
+            durationMs={durationMs}
+            highlightStartPercent={isSplitMode ? 0 : startPercent}
+            highlightEndPercent={isSplitMode ? 100 : endPercent}
+        />
+    ) : undefined;
+
     const track = isSplitMode ? (
         <CanvasVideoInlineSplit
             ref={splitRef}
@@ -569,6 +592,8 @@ export function CanvasVideoInlineTrim({ node, busy, onCancel, onConfirm, onSplit
             splitPoints={splitPoints}
             selectedPointIndex={selectedSplitIndex}
             modeToggle={modeToggle}
+            isAudio={isAudio}
+            mediaStrip={audioStrip}
             onSplitPointsChange={(nextPoints, nextSelected, previewMs) => {
                 setSplitPoints(nextPoints);
                 setSelectedSplitIndex(nextSelected);
@@ -604,9 +629,13 @@ export function CanvasVideoInlineTrim({ node, busy, onCancel, onConfirm, onSplit
             )}
             <div className="canvas-video-trim-timeline" ref={timelineRef} data-video-trim-filmstrip="true">
                 <div className="canvas-video-trim-strip" aria-hidden>
-                    <div className="canvas-video-trim-frames">
-                        {visibleFrames.map((frame, index) => <span key={index} style={frame ? { backgroundImage: `url(${JSON.stringify(frame)})` } : undefined} />)}
-                    </div>
+                    {audioStrip ? (
+                        audioStrip
+                    ) : (
+                        <div className="canvas-video-trim-frames">
+                            {visibleFrames.map((frame, index) => <span key={index} style={frame ? { backgroundImage: `url(${JSON.stringify(frame)})` } : undefined} />)}
+                        </div>
+                    )}
                     <div className="canvas-video-trim-dim is-before" style={{ width: `${startPercent}%` }} />
                     <div className="canvas-video-trim-dim is-after" style={{ left: `${endPercent}%` }} />
                 </div>
@@ -652,7 +681,7 @@ export function CanvasVideoInlineTrim({ node, busy, onCancel, onConfirm, onSplit
     return (
         <section
             role="dialog"
-            aria-label={retake ? "片段重拍" : "视频片段剪辑"}
+            aria-label={retake ? "片段重拍" : isAudio ? "音频片段剪辑" : "视频片段剪辑"}
             aria-modal="false"
             className={retake ? "canvas-video-retake-panel" : "canvas-video-inline-trim"}
             data-canvas-keyboard-scope
@@ -661,6 +690,27 @@ export function CanvasVideoInlineTrim({ node, busy, onCancel, onConfirm, onSplit
             onPointerDown={(event) => event.stopPropagation()}
             onWheel={(event) => event.stopPropagation()}
         >
+            {isAudio ? (
+                <audio
+                    ref={audioPreviewRef}
+                    src={videoUrl || undefined}
+                    preload="metadata"
+                    className="hidden"
+                    onLoadedMetadata={(event) => {
+                        const sec = event.currentTarget.duration;
+                        if (!Number.isFinite(sec) || sec <= 0) return;
+                        const nextDuration = Math.round(sec * 1000);
+                        setDurationMs(nextDuration);
+                        setSplitPoints((current) => normalizeInlineVideoSplitPoints(current, nextDuration));
+                        setRange((current) => normalizeInlineVideoTrimRange(
+                            !userAdjustedRef.current || current.endMs <= INLINE_VIDEO_TRIM_MIN_MS
+                                ? { startMs: 0, endMs: nextDuration }
+                                : current,
+                            nextDuration,
+                        ));
+                    }}
+                />
+            ) : null}
             {onRetake ? (
                 <>
                     <div className="canvas-video-retake-selection">
@@ -692,7 +742,7 @@ export function CanvasVideoInlineTrim({ node, busy, onCancel, onConfirm, onSplit
                         type="button"
                         className={`canvas-video-trim-confirm${isSplitMode ? " is-split" : ""}`}
                         aria-label={isSplitMode ? (splitRanges.length >= 2 ? `确认分段（生成 ${splitRanges.length} 段）` : "确认分段") : "确认剪辑"}
-                        title={isSplitMode ? (splitRanges.length >= 2 ? `按切点拆分为 ${splitRanges.length} 个独立视频节点` : "请先在时间轴上添加至少一个切点") : "生成剪辑片段"}
+                        title={isSplitMode ? (splitRanges.length >= 2 ? `按切点拆分为 ${splitRanges.length} 个独立${isAudio ? "音频" : "视频"}节点` : "请先在时间轴上添加至少一个切点") : (isAudio ? "生成剪辑音频（原音频保留）" : "生成剪辑片段")}
                         disabled={busy || !durationMs || (isSplitMode && splitRanges.length < 2)}
                         onMouseDown={(event) => event.preventDefault()}
                         onClick={handleConfirm}

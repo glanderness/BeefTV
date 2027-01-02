@@ -30,6 +30,7 @@ import {
     Plus,
     Redo2,
     RotateCcw,
+    Scissors,
     Tags,
     Trash2,
     Undo2,
@@ -130,6 +131,7 @@ type CanvasNodeContextMenuProps = {
     onVideoDubbing?: () => void;
     onVideoTranslation?: () => void;
     onSendToTimeline?: () => void;
+    onTrimAudio?: () => void;
     onSaveAsEntityCard?: (category: EntityCategory) => void;
 };
 
@@ -204,6 +206,7 @@ export function CanvasNodeContextMenu({
     onVideoDubbing,
     onVideoTranslation,
     onSendToTimeline,
+    onTrimAudio,
     onSaveAsEntityCard,
 }: CanvasNodeContextMenuProps) {
     const { l } = useI18n();
@@ -591,6 +594,15 @@ export function CanvasNodeContextMenu({
                                             <MenuButton icon={<FolderPlus />} label={l("保存到我的素材", "Save to Library")} disabled={!canSaveAsset} onClick={() => runAction(onSaveAsset)} />
                                         </>
                                     )}
+                                    {isAudio && !isWebWorkspaceMode() && onTrimAudio ? (
+                                        <MenuButton
+                                            icon={<Scissors />}
+                                            label={l("裁剪 / 分段", "Trim / Split")}
+                                            detail={l("就地裁剪或按切点拆分，原音频保留", "Trim or split inline without changing the original")}
+                                            disabled={!hasNodeContent && !node?.metadata?.storageKey}
+                                            onClick={() => runAction(onTrimAudio)}
+                                        />
+                                    ) : null}
                                     {isAudio && onSendToTimeline ? (
                                         <MenuButton
                                             icon={<Clapperboard />}
