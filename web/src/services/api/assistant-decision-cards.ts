@@ -6,7 +6,8 @@ export type AssistantDecisionCardType =
     | "asset_input"
     | "media_pick"
     | "media_compare"
-    | "plan_choice";
+    | "plan_choice"
+    | "interactive_widget";
 
 export type DecisionQuestionOption = {
     id: string;
@@ -63,6 +64,9 @@ export type AssistantPendingDecisionCard = {
     items?: DecisionMediaItem[];
     issueTags?: string[];
     options?: DecisionPlanOption[];
+    widgetHtml?: string;
+    widgetInitialState?: unknown;
+    widgetHeight?: number;
 };
 
 export type AssistantResolvedDecisionCard = {
@@ -86,6 +90,9 @@ export type DecisionCardSubmissionPayload = {
     pickedId?: string;
     issueTags?: string[];
     optionId?: string;
+    widgetData?: unknown;
+    widgetSummary?: string;
+    widgetError?: string;
     note?: string;
 };
 

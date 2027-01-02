@@ -72,15 +72,7 @@ func registerAssistantDecisionCardRoutes(
 			durableTaskID = int64(rawTaskID)
 		}
 
-		signalValue := map[string]any{
-			"action": action,
-			"cardId": cardID,
-		}
-		for _, k := range []string{"answers", "source", "nodeIds", "assetIds", "attachments", "selectedIds", "itemNotes", "verdict", "pickedId", "issueTags", "optionId", "note"} {
-			if val, exists := body[k]; exists && val != nil {
-				signalValue[k] = val
-			}
-		}
+		signalValue := buildDecisionCardSignalValue(cardID, action, body)
 
 		signalReq := map[string]any{
 			"canvasId":  canvasID,
@@ -129,4 +121,36 @@ func registerAssistantDecisionCardRoutes(
 		}
 		c.Data(resp.StatusCode, "application/json", respBytes)
 	})
+}
+
+func trimRunes(s string, max int) string {
+	s = strings.TrimSpace(s)
+	runes := []rune(s)
+	if len(runes) <= max {
+		return s
+	}
+	return string(runes[:max])
+}
+
+func buildDecisionCardSignalValue(cardID, action string, body map[string]any) map[string]any {
+	signalValue := map[string]any{
+		"action": action,
+		"cardId": cardID,
+	}
+	for _, k := range []string{"answers", "source", "nodeIds", "assetIds", "attachments", "selectedIds", "itemNotes", "verdict", "pickedId", "issueTags", "optionId", "widgetData", "note"} {
+		if val, exists := body[k]; exists && val != nil {
+			signalValue[k] = val
+		}
+	}
+	if rawSummary, okStr := body["widgetSummary"].(string); okStr {
+		if cleaned := trimRunes(rawSummary, 240); cleaned != "" {
+			signalValue["widgetSummary"] = cleaned
+		}
+	}
+	if rawErr, okStr := body["widgetError"].(string); okStr {
+		if cleaned := trimRunes(rawErr, 300); cleaned != "" {
+			signalValue["widgetError"] = cleaned
+		}
+	}
+	return signalValue
 }

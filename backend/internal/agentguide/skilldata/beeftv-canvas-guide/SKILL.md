@@ -90,6 +90,7 @@ description: 当用户询问 BeefTV 画布怎么用、快捷键、按钮入口�
   - 视频节点：`subtitle`（字幕编辑）、`subtitle_erase`（去字幕/水印/打码弹窗）、`frames`（抽帧弹窗）
   - 文本 / 分镜 / 绘图：`text_editor`、`script_editor`、`drawing`
   - 画布全局面板：`history`（生成历史）、`style_picker`（风格选择）、`node_search`（节点搜索）、`cloud_sync`（画布云同步弹窗）
+- **交互决策卡与离线互动小工具**：助手在需要拍板、补素材、挑候选或并排对比版本时可弹出原生交互决策卡；遇到预算滑块算表、角色关系矩阵或定制评分表等前 5 类卡片无法覆盖的场景时，可生成离线隔离运行的 **动态互动小工具（`interactive_widget`）**（本地离线隔离、跟随深浅主题切换、支持放大操作及报错一键修复，由用户点击底部按钮确认，绝不替代付费审批）。
 
 ## 5. 工作区设置、自动下载与默认声音（`workspace.settings.get` / `workspace.settings.update`）
 

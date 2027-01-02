@@ -1,5 +1,5 @@
 // 原生交互决策卡（assistant_decision_card）：
-// 覆盖 5 种创作高频拍板场景（question / asset_input / media_pick / media_compare / plan_choice），
+// 覆盖 6 种创作高频拍板场景（question / asset_input / media_pick / media_compare / plan_choice / interactive_widget），
 // 底层复用 Pi Durable 原生 defineSignal + sleep 原地休眠唤醒（0 Token、跨刷新/重启不丢）。
 // 严格边界：决策卡仅收集用户方向/选择，绝不绕过 Go 侧付费审批与预算包门禁。
 import crypto from 'node:crypto';
@@ -14,7 +14,14 @@ export const DECISION_CARD_TYPES = new Set([
   'media_pick',
   'media_compare',
   'plan_choice',
+  'interactive_widget',
 ]);
+
+export const MAX_WIDGET_HTML_BYTES = 48 * 1024;
+export const MAX_WIDGET_STATE_BYTES = 16 * 1024;
+export const MIN_WIDGET_HEIGHT = 160;
+export const MAX_WIDGET_HEIGHT = 640;
+export const DEFAULT_WIDGET_HEIGHT = 320;
 
 export const DECISION_CARD_PARAMETERS = {
   type: 'object',
@@ -23,8 +30,8 @@ export const DECISION_CARD_PARAMETERS = {
   properties: {
     cardType: {
       type: 'string',
-      enum: ['question', 'asset_input', 'media_pick', 'media_compare', 'plan_choice'],
-      description: '决策卡类型：question（1–4题单选/多选澄清，自动带「其他」）、asset_input（要图/视频/音频素材）、media_pick（画布图/视频/音频多选挑拣）、media_compare（2–4版本并排审片对比）、plan_choice（2–4方案路线拍板）。',
+      enum: ['question', 'asset_input', 'media_pick', 'media_compare', 'plan_choice', 'interactive_widget'],
+      description: '决策卡类型：question（1–4题选择）、asset_input（要素材）、media_pick（画布挑拣）、media_compare（并排对比）、plan_choice（方案拍板）、interactive_widget（仅前5类无法表达的离线沙盒小工具：算表/矩阵/滑块）。',
     },
     title: { type: 'string', description: '卡片简短标题（不超过 60 字）。' },
     summary: { type: 'string', description: '一句背景说明（可选，不超过 160 字）。' },
@@ -105,6 +112,18 @@ export const DECISION_CARD_PARAMETERS = {
           recommended: { type: 'boolean' },
         },
       },
+    },
+    widgetHtml: {
+      type: 'string',
+      description: 'interactive_widget 必填：离线 HTML/CSS/JS（≤48KB）。用 beeftvWidget.initialState/setState 同步，勿画重复提交键或 form。',
+    },
+    widgetInitialState: {
+      type: 'object',
+      description: 'interactive_widget 可选初始 JSON（≤16KB）。',
+    },
+    widgetHeight: {
+      type: 'number',
+      description: 'interactive_widget 可选高度 px（160–640）。',
     },
   },
 };
@@ -224,6 +243,42 @@ export function normalizeDecisionCardInput(raw, { allowedNodeIds = null, locale 
     return { ...base, items, issueTags };
   }
 
+  if (cardType === 'interactive_widget') {
+    const rawHtml = typeof raw.widgetHtml === 'string' ? raw.widgetHtml.trim() : '';
+    if (!rawHtml) {
+      throw new Error('decision_card_invalid: interactive_widget 缺少 widgetHtml');
+    }
+    if (Buffer.byteLength(rawHtml, 'utf8') > MAX_WIDGET_HTML_BYTES) {
+      throw new Error(`decision_card_invalid: widgetHtml 不能超过 ${MAX_WIDGET_HTML_BYTES} 字节`);
+    }
+    // Reject HTML that contains nothing outside <meta>/<base>/<link> tags; full DOM sanitization + dual-layer CSP run in host frame.
+    const visibleCheck = rawHtml.replace(/<(?:meta|base|link)\b[^>]*>/gi, '').trim();
+    if (!visibleCheck) {
+      throw new Error('decision_card_invalid: widgetHtml 缺少有效展示内容');
+    }
+    const widgetHtml = rawHtml;
+    let widgetInitialState;
+    if (raw.widgetInitialState !== undefined && raw.widgetInitialState !== null) {
+      if (typeof raw.widgetInitialState !== 'object' || Array.isArray(raw.widgetInitialState)) {
+        throw new Error('decision_card_invalid: widgetInitialState 必须是 JSON 对象');
+      }
+      const serialized = JSON.stringify(raw.widgetInitialState);
+      if (Buffer.byteLength(serialized, 'utf8') > MAX_WIDGET_STATE_BYTES) {
+        throw new Error(`decision_card_invalid: widgetInitialState 不能超过 ${MAX_WIDGET_STATE_BYTES} 字节`);
+      }
+      widgetInitialState = JSON.parse(serialized);
+    }
+    const widgetHeight = Number.isFinite(raw.widgetHeight)
+      ? Math.max(MIN_WIDGET_HEIGHT, Math.min(MAX_WIDGET_HEIGHT, Math.round(raw.widgetHeight)))
+      : DEFAULT_WIDGET_HEIGHT;
+    return {
+      ...base,
+      widgetHtml,
+      ...(widgetInitialState !== undefined ? { widgetInitialState } : {}),
+      widgetHeight,
+    };
+  }
+
   // plan_choice
   const rawOptions = Array.isArray(raw.options) ? raw.options.slice(0, 4) : [];
   if (rawOptions.length < 2) {
@@ -299,6 +354,20 @@ export function formatDecisionCardSummary(card, submission, locale = 'zh-CN') {
     parts.push(isEn
       ? `Selected plan: ${picked?.title || submission.optionId || 'selected option'}`
       : `拍板方案：${picked?.title || submission.optionId || '已选方案'}`);
+  } else if (card.cardType === 'interactive_widget') {
+    if (typeof submission.widgetError === 'string' && submission.widgetError.trim()) {
+      parts.push(isEn
+        ? `Widget runtime error (please fix and re-send): ${cleanStr(submission.widgetError, 240)}`
+        : `互动小工具运行报错（请修复后重新生成）：${cleanStr(submission.widgetError, 240)}`);
+    } else {
+      const wSummary = typeof submission.widgetSummary === 'string' ? cleanStr(submission.widgetSummary, 240) : '';
+      if (wSummary) {
+        parts.push(wSummary);
+      } else if (submission.widgetData !== undefined) {
+        const preview = cleanStr(JSON.stringify(submission.widgetData), 240);
+        parts.push(isEn ? `Widget result: ${preview}` : `小工具提交结果：${preview}`);
+      }
+    }
   }
   if (submission.note) parts.push(isEn ? `Note: ${submission.note}` : `补充说明：${submission.note}`);
   return parts.join(isEn ? '; ' : '；') || (isEn ? 'User submitted selection.' : '用户已提交选择。');
@@ -314,7 +383,7 @@ export function createDecisionCardHostTool({
     label: 'assistant.decision_card',
     readOnly: true,
     replay: 'safe',
-    description: '弹出原生交互决策卡让用户快速拍板（支持 question 问答选择、asset_input 素材供给、media_pick 媒体挑拣、media_compare 对比审片、plan_choice 方案拍板）。仅在存在实质分支选择、缺素材或画布已有候选媒体待选时调用，不可替代付费审批。',
+    description: '弹出交互决策卡让用户快速拍板（question/asset_input/media_pick/media_compare/plan_choice/interactive_widget 离线沙盒小工具）。优先前5类，仅需定制算表/矩阵/滑块时用 interactive_widget；不替代付费审批。',
     parameters: DECISION_CARD_PARAMETERS,
     execute: async (toolCallId, rawArgs, _signal, helpers) => {
       const api = helpers?.durableApi;

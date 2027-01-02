@@ -191,3 +191,91 @@ test('cleanId deduplicates Chinese and duplicate IDs and media_pick fails closed
     /decision_card_canvas_unavailable/,
   );
 });
+
+test('interactive_widget validates bounds, rejects meta-only HTML, and formats submit & repair summaries', async () => {
+  const normalized = normalizeDecisionCardInput({
+    cardType: 'interactive_widget',
+    title: '分集预算滑块核算器',
+    summary: '拖动滑块调整集数与画质档位',
+    widgetHtml: '<div>OK</div>',
+    widgetInitialState: { episodes: 10, resolution: '1080p' },
+    widgetHeight: 999,
+  });
+  assert.equal(normalized.cardType, 'interactive_widget');
+  assert.equal(normalized.widgetHeight, 640);
+  assert.equal(normalized.widgetHtml, '<div>OK</div>');
+  assert.deepEqual(normalized.widgetInitialState, { episodes: 10, resolution: '1080p' });
+
+  assert.throws(() => normalizeDecisionCardInput({
+    cardType: 'interactive_widget',
+    title: '空 HTML',
+    widgetHtml: '   ',
+  }), /widgetHtml/);
+
+  assert.throws(() => normalizeDecisionCardInput({
+    cardType: 'interactive_widget',
+    title: '仅 meta 标签',
+    widgetHtml: '<meta http-equiv="refresh" content="0;url=https://evil.test"><base href="https://evil.test">',
+  }), /widgetHtml/);
+
+  assert.throws(() => normalizeDecisionCardInput({
+    cardType: 'interactive_widget',
+    title: '超大 HTML',
+    widgetHtml: 'a'.repeat(50 * 1024),
+  }), /widgetHtml/);
+
+  assert.throws(() => normalizeDecisionCardInput({
+    cardType: 'interactive_widget',
+    title: '非法初始数据',
+    widgetHtml: '<div>x</div>',
+    widgetInitialState: ['not-a-plain-object'],
+  }), /widgetInitialState/);
+
+  const okSummary = formatDecisionCardSummary(
+    normalized,
+    { action: 'submit', widgetData: { episodes: 12, total: 96 }, widgetSummary: '12 集 · 1080p · 预估 ¥96' },
+  );
+  assert.match(okSummary, /12 集/);
+
+  const repairSummary = formatDecisionCardSummary(
+    normalized,
+    { action: 'submit', widgetError: 'ReferenceError: foo is not defined' },
+  );
+  assert.match(repairSummary, /运行报错/);
+  assert.match(repairSummary, /ReferenceError/);
+
+  // Round-trip park & wakeup through createDecisionCardHostTool
+  const memos = new Map();
+  let publishedDetails = null;
+  let signalState = undefined;
+  const entry = { canvasId: 'cv_w', sessionId: 'durable:sw', turn: { turnId: 'turn_w1' } };
+  const tool = createDecisionCardHostTool({ entry, sleepMs: 60_000 });
+  const durableApi = {
+    taskId: 91,
+    now: () => 9000,
+    memo: async (...args) => {
+      if (args.length >= 3) memos.set(args[0], args[1]);
+      return memos.get(args[0]);
+    },
+    details: async (d) => { publishedDetails = d; },
+    readSignal: async () => signalState,
+  };
+  const parked = await tool.execute('call_w1', {
+    cardType: 'interactive_widget',
+    title: '预算试算',
+    widgetHtml: '<div>Calc</div>',
+    widgetInitialState: { budget: 100 },
+  }, null, { durableApi, durableContext: {} });
+  assert.equal(parked.kind, 'sleep');
+  const cardId = publishedDetails?.beeftvDecisionCard?.cardId;
+  assert.ok(cardId?.startsWith('dc_'));
+
+  signalState = {
+    kind: 'value',
+    value: { action: 'submit', cardId, widgetData: { budget: 150 }, widgetSummary: '预算调至 ¥150' },
+  };
+  const woken = await tool.execute('call_w1', {}, null, { durableApi, durableContext: {} });
+  const parsed = JSON.parse(woken.content[0].text);
+  assert.equal(parsed.cardType, 'interactive_widget');
+  assert.match(parsed.summary, /预算调至 ¥150/);
+});

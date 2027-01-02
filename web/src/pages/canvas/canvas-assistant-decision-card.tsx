@@ -1,5 +1,5 @@
 import { useId, useMemo, useRef, useState } from "react";
-import { Check, Crosshair, Eye, FolderOpen, Sparkles, Upload } from "lucide-react";
+import { Check, Crosshair, Eye, FolderOpen, Maximize2, Sparkles, Upload } from "lucide-react";
 
 import { AppModal } from "@/components/ui/product/app-modal";
 import { useI18n } from "@/i18n";
@@ -10,6 +10,7 @@ import type {
 } from "@/services/api/assistant-decision-cards";
 import type { CanvasNodeData } from "@/types/canvas";
 import { CanvasNodeType } from "@/types/canvas";
+import { CanvasAssistantWidgetFrame, type WidgetDraftValue } from "./canvas-assistant-widget-frame";
 import "./canvas-assistant-decision-card.css";
 
 type Props = {
@@ -30,6 +31,7 @@ const CARD_TYPE_BADGES: Record<AssistantPendingDecisionCard["cardType"], [string
     media_pick: ["候选挑拣", "Pick media"],
     media_compare: ["对比审片", "Compare"],
     plan_choice: ["方案拍板", "Choose plan"],
+    interactive_widget: ["互动小工具", "Interactive widget"],
 };
 
 function resolveNodePreview(node: CanvasNodeData | undefined): {
@@ -102,6 +104,12 @@ export function CanvasAssistantDecisionCard({
     // 5. asset_input state (existing canvas node selection)
     const [selectedCanvasNodeIds, setSelectedCanvasNodeIds] = useState<string[]>([]);
 
+    // 6. interactive_widget live draft state (host owns the single primary submit button)
+    const [widgetDraft, setWidgetDraft] = useState<WidgetDraftValue | null>(null);
+    const [widgetExpanded, setWidgetExpanded] = useState(false);
+    const [widgetReadyPulse, setWidgetReadyPulse] = useState(false);
+    const primarySubmitRef = useRef<HTMLButtonElement>(null);
+
     // shared optional note
     const [note, setNote] = useState("");
 
@@ -158,6 +166,9 @@ export function CanvasAssistantDecisionCard({
         if (card.cardType === "asset_input") {
             return selectedCanvasNodeIds.length > 0;
         }
+        if (card.cardType === "interactive_widget") {
+            return Boolean(widgetDraft !== null || note.trim());
+        }
         return true;
     })();
 
@@ -196,6 +207,14 @@ export function CanvasAssistantDecisionCard({
         }
         if (card.cardType === "asset_input") {
             void onSubmit(card.cardId, { action: "submit", source: "canvas", nodeIds: selectedCanvasNodeIds, note: cleanNote });
+            return;
+        }
+        if (card.cardType === "interactive_widget") {
+            return onSubmit(card.cardId, {
+                action: "submit",
+                ...(widgetDraft !== null ? { widgetData: widgetDraft.data, ...(widgetDraft.summary ? { widgetSummary: widgetDraft.summary } : {}) } : {}),
+                note: cleanNote,
+            });
         }
     };
 
@@ -214,7 +233,19 @@ export function CanvasAssistantDecisionCard({
                     <span className="canvas-assistant-status-dot" data-tone="pending" aria-hidden="true" />
                     <strong className="dc-title">{card.title}</strong>
                 </span>
-                <span className="dc-badge">{badgePair ? l(badgePair[0], badgePair[1]) : card.cardType}</span>
+                {card.cardType === "interactive_widget" && card.widgetHtml ? (
+                    <button
+                        type="button"
+                        className="dc-mini-btn"
+                        disabled={busy || disabled}
+                        onClick={() => setWidgetExpanded(true)}
+                    >
+                        <Maximize2 size={12} />
+                        <span>{l("放大操作", "Expand")}</span>
+                    </button>
+                ) : (
+                    <span className="dc-badge">{badgePair ? l(badgePair[0], badgePair[1]) : card.cardType}</span>
+                )}
             </div>
             {card.summary ? <p className="dc-summary">{card.summary}</p> : null}
 
@@ -523,10 +554,51 @@ export function CanvasAssistantDecisionCard({
                 </div>
             ) : null}
 
+            {card.cardType === "interactive_widget" && card.widgetHtml ? (
+                <div className="dc-widget-body">
+                    <CanvasAssistantWidgetFrame
+                        title={card.title}
+                        html={card.widgetHtml}
+                        initialState={card.widgetInitialState}
+                        initialHeight={card.widgetHeight}
+                        disabled={disabled}
+                        busy={busy}
+                        expanded={widgetExpanded}
+                        onExpandedChange={setWidgetExpanded}
+                        canConfirm={canSubmit}
+                        confirmLabel={l("采用此方案并继续", "Use this plan")}
+                        note={note}
+                        onNoteChange={setNote}
+                        onDraftChange={setWidgetDraft}
+                        onIntentConfirm={() => {
+                            setWidgetReadyPulse(true);
+                            primarySubmitRef.current?.focus();
+                            window.setTimeout(() => setWidgetReadyPulse(false), 900);
+                        }}
+                        onConfirmSubmit={() => handlePrimarySubmit()}
+                        onSkip={() => void onSubmit(card.cardId, { action: "cancel" })}
+                        onRequestRepair={(errorMessage) => {
+                            void onSubmit(card.cardId, {
+                                action: "submit",
+                                widgetError: errorMessage,
+                                ...(note.trim() ? { note: note.trim() } : {}),
+                            });
+                        }}
+                    />
+                    <div className="dc-disclaimer dc-disclaimer-widget">
+                        {l(
+                            "本地离线运行，不读取账号、不直接扣费；实际生成前会再次向你确认费用。",
+                            "Runs offline without account access or direct billing; paid steps still ask you first.",
+                        )}
+                    </div>
+                </div>
+            ) : null}
+
             {card.cardType !== "question" ? (
                 <input
                     type="text"
                     className="dc-input"
+                    maxLength={1000}
                     disabled={busy || disabled}
                     placeholder={l("补充一句说明（可选）…", "Add a short note (optional)…")}
                     value={note}
@@ -539,12 +611,17 @@ export function CanvasAssistantDecisionCard({
             <div className="dc-footer">
                 {card.cardType !== "asset_input" || selectedCanvasNodeIds.length > 0 ? (
                     <button
+                        ref={primarySubmitRef}
                         type="button"
-                        className="dc-btn-primary"
+                        className={widgetReadyPulse ? "dc-btn-primary dc-btn-primary-pulse" : "dc-btn-primary"}
                         disabled={!canSubmit}
-                        onClick={handlePrimarySubmit}
+                        onClick={() => void handlePrimarySubmit()}
                     >
-                        {busy ? l("提交中…", "Submitting…") : l("确认提交", "Submit")}
+                        {busy
+                            ? l("提交中…", "Submitting…")
+                            : card.cardType === "interactive_widget"
+                              ? l("采用此方案并继续", "Use this plan")
+                              : l("确认提交", "Submit")}
                     </button>
                 ) : null}
                 <button

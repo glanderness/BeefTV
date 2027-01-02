@@ -412,17 +412,106 @@
     cursor: not-allowed;
 }
 
-.dc-btn-skip {
-    height: 28px;
-    padding: 0 8px;
-    border-radius: 8px;
-    border: 0;
-    background: transparent;
-    color: var(--muted-foreground);
-    font-size: 12px;
-    cursor: pointer;
+.dc-btn-primary-pulse {
+    box-shadow: 0 0 0 3px color-mix(in srgb, #f59e0b 38%, transparent);
 }
 
-.dc-btn-skip:hover {
+.dc-btn-skip {
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: transparent;
     color: var(--foreground);
+    font-size: 12px;
+    cursor: pointer;
+    transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.dc-btn-skip:hover:not(:disabled) {
+    background: var(--muted);
+}
+
+.dc-btn-skip:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.dc-disclaimer-widget {
+    color: var(--muted-foreground);
+    font-size: 12px;
+    line-height: 18px;
+}
+
+.dark .dc-disclaimer-widget {
+    color: #b4bccb;
+}
+
+.dc-widget-body,
+.dc-widget-shell,
+.dc-widget-modal-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.dc-widget-iframe-wrap {
+    width: 100%;
+}
+
+.dc-widget-iframe-disabled {
+    pointer-events: none;
+    opacity: 0.6;
+}
+
+.dc-widget-iframe {
+    width: 100%;
+    min-height: 160px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--background);
+    display: block;
+}
+
+.dc-widget-iframe-modal {
+    height: 500px;
+}
+
+.dc-widget-modal-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 4px;
+}
+
+.dc-widget-expanded-placeholder {
+    padding: 20px 12px;
+    border-radius: 10px;
+    border: 1px dashed var(--border);
+    text-align: center;
+    font-size: 12px;
+    color: var(--muted-foreground);
+}
+
+.dc-widget-error {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--muted);
+    color: var(--foreground);
+    font-size: 12px;
+}
+
+.dc-widget-error-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+}
+
+.dc-widget-error-text {
+    overflow-wrap: anywhere;
+    line-height: 18px;
 }
