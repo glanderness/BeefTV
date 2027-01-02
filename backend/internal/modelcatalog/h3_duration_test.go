@@ -52,8 +52,24 @@ func TestMiniMaxH3BeefTVLocalVideoContractPreservesRef2VAAndAudio(t *testing.T) 
 	if len(got.Video.Resolutions) != 3 || got.Video.Resolutions[0] != "480p" || got.Video.Resolutions[1] != "768p" || got.Video.Resolutions[2] != "1080p" {
 		t.Fatalf("resolutions = %v, want [480p 768p 1080p]", got.Video.Resolutions)
 	}
-	if !capHasOperation(map[string]any{"operations": got.Video.Operations}, "inpaint") || !capHasOperation(map[string]any{"operations": got.Video.Operations}, "replace_element") {
+	nestedCap := map[string]any{"video": map[string]any{"operations": got.Video.Operations}}
+	if !videoSupportsOp(nestedCap, "inpaint") || !videoSupportsOp(nestedCap, "replace_element") {
 		t.Fatalf("operations = %v, want inpaint and replace_element included", got.Video.Operations)
+	}
+	guidance := BuildDirectorGuidance(PublicChannelModel{
+		ModelKey:         item.Model,
+		Capability:       item.Capability,
+		CapabilityConfig: nestedCap,
+	})
+	foundEditTag := false
+	for _, tag := range guidance.BestFor {
+		if tag == "视频局部精修(擦除/改色/替换/移动)" {
+			foundEditTag = true
+			break
+		}
+	}
+	if !foundEditTag {
+		t.Fatalf("BuildDirectorGuidance BestFor = %v, want 视频局部精修(擦除/改色/替换/移动)", guidance.BestFor)
 	}
 	if got.Video.Duration.Min != 5 || got.Video.Duration.Max != 15 || got.Video.Duration.Default != 5 {
 		t.Fatalf("duration = %+v, want 5..15 default 5", got.Video.Duration)
