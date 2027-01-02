@@ -63,13 +63,13 @@ func TestMiniMaxH3BeefTVLocalVideoContractPreservesRef2VAAndAudio(t *testing.T) 
 	})
 	foundEditTag := false
 	for _, tag := range guidance.BestFor {
-		if tag == "视频局部精修(擦除/改色/替换/移动)" {
+		if tag == "视频局部精修(擦除/改色/带图替换/移动)" {
 			foundEditTag = true
 			break
 		}
 	}
 	if !foundEditTag {
-		t.Fatalf("BuildDirectorGuidance BestFor = %v, want 视频局部精修(擦除/改色/替换/移动)", guidance.BestFor)
+		t.Fatalf("BuildDirectorGuidance BestFor = %v, want 视频局部精修(擦除/改色/带图替换/移动)", guidance.BestFor)
 	}
 	if got.Video.Duration.Min != 5 || got.Video.Duration.Max != 15 || got.Video.Duration.Default != 5 {
 		t.Fatalf("duration = %+v, want 5..15 default 5", got.Video.Duration)

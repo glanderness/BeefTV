@@ -446,7 +446,7 @@ func deriveBestForTags(capKind, family, modelKey, displayName string, capConfig 
 			add("高性价比日常与带货主力")
 			add("短单元音画同出")
 			if videoSupportsOp(capConfig, "inpaint") || videoSupportsOp(capConfig, "replace_element") {
-				add("视频局部精修(擦除/改色/替换/移动)")
+				add("视频局部精修(擦除/改色/带图替换/移动)")
 			} else {
 				add("原生对白与环境音")
 			}
