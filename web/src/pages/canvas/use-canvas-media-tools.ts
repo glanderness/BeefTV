@@ -664,7 +664,7 @@ export function useCanvasMediaTools({
             pageUi.getState().setSelectedConnectionId(null);
             await operation.wait(persistMediaNodes([audioNode], [connection], { signal: operation.signal }));
             operation.run(() => progress.done("已提取独立音频节点"));
-            message.success("已提取纯音频节点，引用声音时不会带入原视频画面");
+            message.success("已提取音频节点");
         } catch (error) {
             if (!operation.isCurrent()) return;
             const details = error instanceof Error ? error.message : "音频提取失败";

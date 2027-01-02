@@ -259,7 +259,7 @@ export function useCanvasDirector({
                 connectionsRef.current = nextConnections;
                 setConnections(nextConnections);
             }
-            message.success(effectiveMode === "local" ? "已完成本地免费深度重建" : "已完成云端 3D 场景重建");
+            message.success(effectiveMode === "local" ? "已完成本地深度重建" : "已完成云端 3D 场景重建");
         } catch (err) {
             if (!mountedRef.current || projectIdRef.current !== projectId) return;
             const errText = errorMessageOf(err, "3D 重建失败，请检查参考图或后端连接");
@@ -439,7 +439,7 @@ export function useCanvasDirector({
 
             if (firstFrameUploaded) {
                 firstFrameRefNode = createNodeAtTopLeft(CanvasNodeType.Image, { x: baseX, y: refY }, DIRECTOR_REF_NODE_SIZE);
-                firstFrameRefNode.title = `首帧白模（¥0）${shotSuffix}`;
+                firstFrameRefNode.title = `首帧白模${shotSuffix}`;
                 firstFrameRefNode.metadata = {
                     ...firstFrameRefNode.metadata,
                     status: "success",
@@ -467,7 +467,7 @@ export function useCanvasDirector({
             }
             if (clayVideoUploaded) {
                 clayVideoRefNode = createNodeAtTopLeft(CanvasNodeType.Video, { x: baseX, y: refY }, DIRECTOR_REF_NODE_SIZE);
-                clayVideoRefNode.title = `3D 白模（¥0）${shotSuffix}`;
+                clayVideoRefNode.title = `3D 白模${shotSuffix}`;
                 clayVideoRefNode.metadata = {
                     ...clayVideoRefNode.metadata,
                     status: "success",
@@ -610,7 +610,7 @@ export function useCanvasDirector({
                     focusNodesInView(focusTargets, 1);
                 });
             }
-            message.success("已免费导出到画布：先生成当前选中的「精修首帧」验脸，满意再生成右侧「电影成片」", 5);
+            message.success("已导出白模与草稿节点到画布", 5);
             return {
                 heroNodeId: heroNode.id,
                 videoNodeId: videoNode.id,

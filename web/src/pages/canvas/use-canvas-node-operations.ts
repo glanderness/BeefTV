@@ -228,7 +228,7 @@ export function useCanvasNodeOperations({
         folder.height = FOLDER_COLLAPSED_HEIGHT;
         commitNodes([...nodesRef.current, folder]);
         selectNodes(new Set([folder.id]));
-        message.success(linked ? "素材文件夹已放到画布，打开可浏览其中内容" : "文件夹已创建，可拖入任意非容器节点");
+        message.success(linked ? "已添加素材文件夹" : "已创建文件夹");
     }, [commitNodes, getCanvasCenter, message, nodesRef, selectNodes]);
 
     const packSelectedIntoFolder = useCallback(() => {
@@ -406,7 +406,7 @@ export function useCanvasNodeOperations({
             frame,
         ]);
         selectNodes(new Set([frame.id]));
-        message.success(`已创建 ${media.length} 项引用组，折叠后可作为路由节点`);
+        message.success(`已创建 ${media.length} 项引用组`);
     }, [commitNodes, message, nodesRef, selectNodes, selectedNodeIdsRef]);
 
     const toggleNodeLocked = useCallback((nodeId: string) => {

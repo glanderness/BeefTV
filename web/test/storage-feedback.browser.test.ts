@@ -46,7 +46,7 @@ test("system drive suggestion opens migration drawer pre-filled with recommended
         await page.getByText(/当前约占 1\.0 GB/).waitFor();
         await page.getByRole("button", { name: "迁至 D 盘" }).click();
         await page.getByText("更改工作区目录", { exact: true }).waitFor();
-        await page.getByText(/已为你填好推荐目录/).waitFor();
+        await page.getByText(/完成后将重新载入/).waitFor();
         const input = page.locator("#storage-target");
         expect(await input.inputValue()).toBe("D:\\BeefTVData");
 

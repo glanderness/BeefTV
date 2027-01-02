@@ -56,7 +56,7 @@ export function CanvasNodeUpscaleDialog({ dataUrl, open, onClose, onConfirm }: {
             <div className="space-y-5">
                 <div>
                     <h2 className="text-xl font-semibold">调整尺寸</h2>
-                    <p className="mt-2 text-sm opacity-60">通过插值放大像素尺寸，另存为新图片，保留原图。这不是 AI 超分，不会生成新的真实细节。</p>
+                    <p className="mt-2 text-sm opacity-60">仅按像素插值放大，非 AI 超分。</p>
                 </div>
                 <div className="grid gap-6 md:grid-cols-[minmax(260px,1fr)_360px]">
                     <div className="rounded-xl border p-4">

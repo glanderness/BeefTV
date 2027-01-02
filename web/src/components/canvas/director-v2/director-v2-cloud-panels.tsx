@@ -253,7 +253,7 @@ export function useDirectorCloudProp({
             }
             if (!mountedRef.current) return;
             onSelectProp?.(nextProp.id);
-            setGlbNotice(`已免费导入「${cleanTitle}」，可直接在画面拖动位置`);
+            setGlbNotice(`已导入「${cleanTitle}」`);
         } catch (err) {
             if (!mountedRef.current) return;
             setGlbError(err instanceof Error && err.message.trim() ? err.message.trim() : "本地 3D 模型上传失败");
@@ -473,7 +473,7 @@ export function DirectorV2CloudPopover({
                     <div className="min-w-0 flex-1">
                         <div className="text-[11px] font-semibold">导入本地 3D 模型（.glb）</div>
                         <div className="text-[10px]" style={{ color: "var(--director-hud-muted)" }}>
-                            优先传单文件 .glb，Blender / 外部汽车道具直接免费进片场
+                            支持单文件 .glb 3D 道具
                         </div>
                     </div>
                     <button
@@ -485,7 +485,7 @@ export function DirectorV2CloudPopover({
                         style={{ borderColor: "var(--director-glass-border)", background: "var(--director-chip-hover)" }}
                     >
                         {propController.uploadingGlb ? <Loader2 className="size-3 animate-spin" /> : <FolderUp className="size-3" />}
-                        <span>{propController.uploadingGlb ? "上传中…" : "上传 .glb · ¥0"}</span>
+                        <span>{propController.uploadingGlb ? "上传中…" : "上传 .glb"}</span>
                     </button>
                 </div>
                 {propController.glbNotice ? <div className="text-[11px] text-emerald-700 dark:text-emerald-400">{propController.glbNotice}</div> : null}

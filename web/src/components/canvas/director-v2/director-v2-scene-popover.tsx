@@ -77,7 +77,7 @@ export function DirectorV2ScenePopover({
             <div className="flex flex-col gap-1.5">
                 <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-medium" style={{ color: "var(--director-hud-muted)" }}>
-                        内置场景模板（免费）
+                        内置场景模板
                     </span>
                     <span className="text-[11px]" style={{ color: "var(--director-hud-faint)" }}>
                         保留已有 3D 道具
@@ -186,7 +186,7 @@ export function DirectorV2ScenePopover({
                             }}
                         >
                             <Cpu className="size-3 shrink-0" />
-                            <span>本地免费深度</span>
+                            <span>本地深度</span>
                         </button>
                     </div>
                 ) : (

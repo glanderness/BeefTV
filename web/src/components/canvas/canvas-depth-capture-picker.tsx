@@ -33,7 +33,7 @@ function DepthCaptureToolPickerContent({
             ? [
                 {
                     value: LOCAL_DEPTH_OPTION,
-                    label: "本机免费处理（单段最多 15 秒，需本地组件）",
+                    label: "本机处理（单段 ≤15 秒，需本地组件）",
                 },
             ]
             : []),

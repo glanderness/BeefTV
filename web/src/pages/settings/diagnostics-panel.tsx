@@ -87,7 +87,7 @@ export default function DiagnosticsPanel(props: DiagnosticsPanelProps) {
                 }
                 const match = savedPath.match(/DIAG_[A-Z0-9]+/u);
                 setExportResult({ bundleId: match?.[0] || "DIAG_LOCAL", savedPath });
-                message.success("诊断包已存至下载目录并自动打开所在文件夹，可直接发送给支持人员");
+                message.success("诊断包已导出至下载目录");
                 return;
             }
             const download = await exportDiagnosticBundle(input);
@@ -102,7 +102,7 @@ export default function DiagnosticsPanel(props: DiagnosticsPanelProps) {
             setExportResult({ bundleId: download.bundleId, savedPath: resolvedSavedPath });
             message.success(
                 resolvedSavedPath
-                    ? "诊断包已存至下载目录并自动打开所在文件夹，可直接发送给支持人员"
+                    ? "诊断包已导出至下载目录"
                     : "诊断包已保存，请连同诊断编号发送给支持人员",
             );
         } catch (error) {
@@ -167,12 +167,12 @@ export default function DiagnosticsPanel(props: DiagnosticsPanelProps) {
             ) : null}
 
             <section
-                aria-label="一键导出诊断包"
+                aria-label="导出诊断包"
                 className="min-w-0 rounded-[var(--r-xl)] bg-foreground/[0.035] px-4 py-4 sm:px-5"
             >
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <h3 className="text-[14px] leading-[22px] font-medium text-foreground">
-                        一键导出诊断包
+                        导出诊断包
                     </h3>
                     <Button
                         className="w-full shrink-0 sm:w-auto"

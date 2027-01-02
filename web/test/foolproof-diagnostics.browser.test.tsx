@@ -309,8 +309,8 @@ for (const width of [1440, 390]) {
                 await page.goto(`${server.url}?mode=panel&dark=${dark ? "1" : "0"}`);
                 expect(pageErrors).toEqual([]);
                 const dialog = page.getByRole("dialog");
-                await dialog.getByText("一键导出诊断包", { exact: true }).waitFor();
-                const exportCard = dialog.getByRole("region", { name: "一键导出诊断包" });
+                await dialog.getByRole("heading", { name: "导出诊断包" }).waitFor();
+                const exportCard = dialog.getByRole("region", { name: "导出诊断包" });
                 expect(await exportCard.getByText(/已脱敏|包含 .* 次请求|保留上限|日志范围/).count()).toBe(0);
                 expect(await exportCard.getByRole("combobox").count()).toBe(0);
                 await exportCard.getByRole("textbox", { name: /问题描述/ }).fill("测试导出说明");
@@ -404,7 +404,7 @@ for (const width of [1440, 390]) {
                 // Closing and reopening clears stale bundleId & savedPath.
                 await dialog.getByRole("button", { name: "关闭问题诊断", exact: true }).click();
                 await page.getByRole("button", { name: "重新打开诊断", exact: true }).click();
-                await page.getByRole("dialog").getByText("一键导出诊断包", { exact: true }).waitFor();
+                await page.getByRole("dialog").getByRole("heading", { name: "导出诊断包" }).waitFor();
                 expect(await page.getByRole("dialog").getByText("诊断编号：DIAG_7DAY_OK", { exact: true }).count()).toBe(0);
             } finally {
                 await page.close();

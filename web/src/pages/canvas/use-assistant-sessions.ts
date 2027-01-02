@@ -238,7 +238,7 @@ export function useAssistantSessionActions({
             run.plan = null;
             run.toolPreviews = [];
             run.error = null;
-            run.compactNotice = "已从这一轮创建分支对话，可放心尝试不同创意方向。";
+            run.compactNotice = "已创建分支对话";
             if (await loadHistory(targetCanvas, forked.sessionId) && isLiveRun(originNamespace, targetCanvas, run)) {
                 resetRunTransientState(run);
             }

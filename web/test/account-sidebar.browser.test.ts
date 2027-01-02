@@ -475,7 +475,7 @@ test("account settings opens problem diagnostics as its own section without leav
         await diagnostics.click();
         expect(await diagnostics.getAttribute("aria-current")).toBe("page");
         await modal.getByRole("heading", { name: "问题诊断", exact: true }).waitFor();
-        await modal.getByRole("region", { name: "一键导出诊断包", exact: true }).waitFor({ timeout: 5000 });
+        await modal.getByRole("region", { name: "导出诊断包", exact: true }).waitFor({ timeout: 5000 });
         expect(await modal.getByRole("button", { name: "导出诊断包" }).isVisible()).toBe(true);
         expect(await modal.getByRole("button", { name: "重新检查" }).isVisible()).toBe(true);
         expect(await modal.getByRole("region", { name: "画布预览" }).count()).toBe(0);

@@ -579,7 +579,7 @@ export function useAssetsPageController() {
                 await Promise.all([invalidateAssetLibrary(), queryClient.invalidateQueries({ queryKey: assetPickerQueryKey() })]);
             }
             if (failures.length) message.error(`已移出 ${removed.size} 个，${failures.length} 个未完成。${failures[0]}`);
-            else message.success(removed.size === 1 ? "已移出个人资产库（生成历史已保留）" : `已移出 ${removed.size} 个素材（生成历史已保留）`);
+            else message.success(removed.size === 1 ? "已移出个人资产库" : `已移出 ${removed.size} 个素材`);
         } finally {
             savingHistory.current = false;
             setHistorySaving(false);

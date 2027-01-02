@@ -425,10 +425,7 @@ export function StorageSettingsPane({ previewMode }: { previewMode?: Parameters<
                         </div>
                         <Input id="storage-target" value={target} onChange={(event) => setTarget(event.target.value)}
                             placeholder="输入路径或选择空文件夹" disabled={busy} />
-                        {usage?.onSystemDrive && usage?.suggestedMigrationDir && target.trim() === usage.suggestedMigrationDir && (
-                            <p className="storage-detail-note">已为你填好推荐目录（文件夹不存在时会自动创建），确认无误后点击下方按钮开始迁移。</p>
-                        )}
-                        <p className="storage-detail-note">迁移期间请暂停工作区操作。完成后应用将重新载入，原目录会保留，核对项目和素材后可手动清理。</p>
+                        <p className="storage-detail-note">不存在的目录会自动创建；迁移期间请暂停操作，完成后将重新载入，原目录会保留供核对清理。</p>
                         {errorNotice}
                         <div className="storage-buttons">
                             <Button variant="primary" onClick={migrate} loading={busy} disabled={!usage || !target.trim() || target.trim() === usage.dataDir}>

@@ -122,7 +122,7 @@ export function CanvasImageAnnotationEditor({ image, scale, onCancel, onConfirm,
                 <input aria-label={tool === "text" ? "文字字号" : "线条粗细"} type="range" min={tool === "text" ? 18 : 3} max={tool === "text" ? 96 : 80} value={currentSize} onChange={(event) => tool === "text" ? setTextSize(Number(event.target.value)) : setStrokeSize(Number(event.target.value))} className="mx-2 w-24 accent-current" /><Divider theme={theme} />
                 <ToolButton title="撤销" disabled={!history.items.length} theme={theme} onClick={() => setHistory(annotationHistory.undo)}><Undo2 /></ToolButton><ToolButton title="重做" disabled={!history.redo.length} theme={theme} onClick={() => setHistory(annotationHistory.redo)}><Redo2 /></ToolButton>
                 {onSendToAssistant ? (
-                    <Tooltip title="打开原地修改气泡，写明要求并直接发给助手重修原图">
+                    <Tooltip title="发给助手按标注修改">
                         <button type="button" aria-label="发给助手重做" aria-expanded={reworkBubbleOpen} disabled={!history.items.length || isSubmitting} onClick={() => setReworkBubbleOpen((open) => !open)} className="ml-1 flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-xs font-medium transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40" style={{ background: reworkBubbleOpen ? theme.toolbar.activeBg : theme.toolbar.itemHover, borderColor: theme.toolbar.border, color: theme.node.text }}>
                             <Sparkles className="size-3.5" aria-hidden="true" />
                             <span>发给助手重做</span>

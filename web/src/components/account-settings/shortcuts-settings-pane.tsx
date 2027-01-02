@@ -73,7 +73,7 @@ export function ShortcutsSettingsPane() {
             <div className="account-setting-row">
                 <div>
                     <h3>{l("自定义快捷键", "Custom Shortcuts")}</h3>
-                    <p>{l("点击任意快捷键键帽即可录制新组合，修改后立即在画布、AI 助手与时间线生效。", "Click any keycap to record a new shortcut. Changes apply immediately across Canvas, Agent, and Timeline.")}</p>
+                    <p>{l("点击键帽录制新快捷键。", "Click any keycap to record a new shortcut.")}</p>
                 </div>
                 <Button size="sm" disabled={customizedCount === 0} onClick={() => { resetAll(); setRecordingId(null); setFeedback(""); }}>
                     {l("恢复全部默认", "Reset All")}

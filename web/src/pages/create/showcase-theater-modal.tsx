@@ -352,7 +352,7 @@ export function ShowcaseTheaterContent({
                             icon={<FolderDown size={15} aria-hidden="true" />}
                             title={hasTemplateBundle
                                 ? l("下载并导入完整示例画布到工作区，直接查看节点与提示词", "Import the full example canvas to inspect nodes and prompts")
-                                : l("在画布打开可折叠玩法区域，直接修改节点提示词/模型或一键运行", "Open this workflow directly on the canvas")}
+                                : l("在画布打开并编辑这套工作流", "Open this workflow on the canvas")}
                             onClick={() => void onImportTemplateBundle?.(displayItem)}
                         >
                             {importingTemplateBundle

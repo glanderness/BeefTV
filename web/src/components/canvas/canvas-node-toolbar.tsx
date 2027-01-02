@@ -516,7 +516,7 @@ export function CanvasNodeToolbar({
     const qualityEnhancementTool: ToolbarTool = {
         id: "ai-upscale",
         label: isVideo && canDraftToFinal ? l("AI 超分升清", "AI Upscale") : l("画质提升", "Enhance Quality"),
-        description: isVideo && canDraftToFinal ? l("演技和构图已满意？原地 2× 升清 1080P，比重新生成更省成本", "Happy with the take? Upscale 2× to 1080p in place for less than regenerating.") : undefined,
+        description: isVideo && canDraftToFinal ? l("原地 2× 升清至 1080P", "Upscale 2× to 1080p in place") : undefined,
         icon: <UpscaleToolbarIcon />,
         group: "process",
         order: 1,

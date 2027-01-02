@@ -146,7 +146,7 @@ export async function runCanvasVideoReversePrompt(
         deps.setNodes((current) => current.map((item) => (item.id === resultId ? finalizedNode : item)));
         await operation.wait(deps.persistMediaNodes([finalizedNode], [connection], { signal: operation.signal }));
         const shotCount = (data.factIR.shots ?? []).length;
-        deps.message.success(`反推完成（已缓存 ${shotCount} 个镜头事实，可零成本切换模型与形态）`);
+        deps.message.success(`反推完成（共 ${shotCount} 镜）`);
     } catch (error) {
         if (!operation.isCurrent()) return;
         const details = generationErrorMessage(error);
@@ -216,7 +216,7 @@ export function spawnCanvasAnchorNodesFromReversePrompt(
     deps.pageUi.getState().setSelectedNodeIds(new Set(built.nodes.map((item) => item.id)));
     deps.pageUi.getState().setSelectedConnectionId(null);
     deps.pageUi.getState().setDialogNodeId(null);
-    deps.message.success(`已创建 ${built.nodes.length} 张锚点图草稿（未产生费用），确认提示词后按需生成`);
+    deps.message.success(`已创建 ${built.nodes.length} 张锚点图草稿`);
 }
 
 export function spawnCanvasCloneGroupFromReversePrompt(

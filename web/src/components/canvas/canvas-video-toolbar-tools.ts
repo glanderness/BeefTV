@@ -158,7 +158,7 @@ export function buildVideoRemixToolbarTools(node: CanvasNodeData, handlers: Vide
                   {
                       id: "video-viral-clone-assistant",
                       label: l("爆款复刻（助手）", "Viral Clone (Assistant)"),
-                      description: l("交给助手拆解节奏，问清你想换角、换品或换画风后搭好画布", "Let the assistant break down pacing, confirm your swap goal, and build the canvas"),
+                      description: l("拆解节奏并按你的目标搭建复刻画布", "Break down pacing & build clone workflow"),
                       icon: null,
                       group: "process" as const,
                       order: 0,
@@ -177,7 +177,7 @@ export function buildVideoRemixToolbarTools(node: CanvasNodeData, handlers: Vide
         {
             id: "video-reverse-prompt",
             label: l("反推提示词", "Reverse Prompt"),
-            description: l("免弹窗分析原片，¥0 切换各模型提示词并一键生成适配视频节点", "Analyze the clip directly, switch model dialects at ¥0, and spawn an adapted video node"),
+            description: l("提取镜头与节奏，生成可复用提示词", "Extract shots & pacing into reusable prompts"),
             icon: null,
             group: "process" as const,
             order: 1,

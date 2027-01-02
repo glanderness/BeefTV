@@ -67,7 +67,7 @@ const builtinNamesEn = new Map(Object.entries({
     "beeftv-h3-prompt": "H3 Audio-Video Prompts",
     "beeftv-climax-first": "Climax-First Shot Bridging",
     "beeftv-media-review": "Media Review & Shot Repair",
-    "beeftv-timeline-deliver": "Timeline Edit & One-Click Export",
+    "beeftv-timeline-deliver": "Timeline Edit & Export",
     "beeftv-ecosystem": "Third-Party API & Plugin Setup",
     "viral-video-clone": "Viral Video Remake",
     "product-multilingual-ugc": "Multilingual Product UGC Ads",

@@ -382,7 +382,6 @@ export default function PluginsPage({ discover }: { discover: boolean }) {
                 <div className="plugin-settings-panel plugin-settings-modal-panel">
                     <div className="plugin-settings-heading">
                         <div>
-                            <p>只展示这个插件实际支持的配置项。</p>
                         </div>
                         <span className="plugin-source-label">{PLUGIN_ORIGIN_LABELS[pluginOrigin(settingsPlugin)]}</span>
                     </div>

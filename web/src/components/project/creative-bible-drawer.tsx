@@ -390,7 +390,7 @@ export function CreativeBibleDrawer({ open, onClose, projectId, canvasId, nodes,
             setSavedSnapshot(creativeBibleDraftSnapshot(nextDraft));
             setSaveFeedback({ kind: "saved", text: res.bible.revision > 0 ? `已保存 · v${res.bible.revision}` : "已保存" });
             onSaved?.(res.bible);
-            message.success("创作设定集已保存，画风与色彩将同步作用于手动及助手的图片与视频生成");
+            message.success("创作设定集已保存");
         } catch (error) {
             const detail = error instanceof Error ? error.message : "保存设定集失败";
             setSaveFeedback({ kind: "error", text: detail });
@@ -420,7 +420,7 @@ export function CreativeBibleDrawer({ open, onClose, projectId, canvasId, nodes,
                     : (res.bible.revision > 0 ? `已解锁 · v${res.bible.revision}` : "已解锁"),
             });
             onSaved?.(res.bible);
-            message.success(nextLocked ? "设定集已保存并定稿锁定，助手与外部客户端只读遵守" : "已解锁设定集，现在可以继续修改或让助手协助更新");
+            message.success(nextLocked ? "设定集已定稿锁定" : "已解锁设定集");
         } catch (error) {
             const detail = error instanceof Error ? error.message : "切换锁定状态失败";
             setSaveFeedback({ kind: "error", text: detail });

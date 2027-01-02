@@ -38,7 +38,7 @@ export function ReferenceLinkFields({ references, onChange }: { references: Refe
                     </label>
                 ))}
             </div>
-            <p>{l("链接需允许服务商直接读取。原素材会保留。", "URLs must be directly accessible by the provider. Original assets are kept intact.")}</p>
+            <p>{l("链接需允许服务商直接读取。", "URLs must be directly accessible by the provider.")}</p>
         </div>
     );
 }

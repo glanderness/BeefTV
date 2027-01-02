@@ -208,7 +208,7 @@ export function CanvasProjectStatusDialogs({ projectId, readOnly, theme, task, t
                                                 loading={retrievingTaskId === task.id}
                                                 onClick={() => onRetrieveTask?.(task)}
                                             >
-                                                {activeRetrieve ? "立即重试（免费）" : "继续取回"}
+                                                {activeRetrieve ? "立即重试" : "继续取回"}
                                             </Button>
                                         ) : null}
                                         {onCancelTask && stopLabel ? (
@@ -332,7 +332,7 @@ export function CanvasProjectStatusDialogs({ projectId, readOnly, theme, task, t
                                                     </button>
                                                 </div>
                                             ))}
-                                            <p className="m-0 pt-0.5 text-[var(--fs-label)]" style={{ color: "var(--ui-muted)" }}>遇到问题时点本栏右侧「复制排查信息」发给客服即可，无需手动对照各编号。</p>
+                                            <p className="m-0 pt-0.5 text-[var(--fs-label)]" style={{ color: "var(--ui-muted)" }}>需要协助时可点右侧「复制排查信息」发给客服。</p>
                                         </div>
                                     ) : null}
                                     <div className="space-y-1">

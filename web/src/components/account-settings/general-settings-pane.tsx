@@ -301,7 +301,6 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                 <div className="account-setting-row">
                     <div>
                         <h3>{t("settings.general.language")}</h3>
-                        <div className="text-xs leading-5" style={{ color: "var(--user-ink-muted)" }}>{t("settings.general.languageHint")}</div>
                     </div>
                     <SegmentedControl<LocalePreference>
                         className="account-appearance-control"

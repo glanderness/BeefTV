@@ -186,7 +186,7 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
         moreMenuItems.push({
             type: "group",
             key: "group-more-dialects",
-            label: "更多模型写法（¥0）",
+            label: "更多模型写法",
             children: overflowChildren,
         });
     }
@@ -298,12 +298,12 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
     const primaryVideoCtaTitle = !resolvedSpawnModel
         ? "请先在设置中启用至少一个视频模型，或直接复制上方提示词"
         : activeDialectMatchesResolved
-          ? `按 ${activeModelLabel} 适配参数、连线与当前提示词创建视频节点（¥0，不会立即扣费）`
+          ? `按 ${activeModelLabel} 适配参数、连线与当前提示词创建视频节点`
           : `当前未启用 ${activeModelLabel}，点击后将使用已启用的 ${resolvedSpawnDisplayName} 创建视频节点（也可直接复制上方 ${activeModelLabel} 提示词）`;
 
     return (
         <div className="flex h-full w-full flex-col overflow-hidden">
-            {/* Top Bar: 1 clean row of target model tabs (¥0 instant switch) */}
+            {/* Top Bar: 1 clean row of target model tabs (instant switch) */}
             <div
                 data-canvas-no-zoom
                 data-testid="canvas-reverse-prompt-bar"
@@ -327,7 +327,7 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
                                     aria-selected={active}
                                     disabled={readOnly || compiling}
                                     onClick={() => selectTargetModel(group.defaultValue)}
-                                    title={`${group.spec.shortName}（¥0 秒切）· ${targetModelBarSummary(group.defaultValue, { preserveComposition: state.preserveComposition, hasReplacement })}${group.configured ? "" : "（当前未配置，可预览写法）"}`}
+                                    title={`${group.spec.shortName} · ${targetModelBarSummary(group.defaultValue, { preserveComposition: state.preserveComposition, hasReplacement })}${group.configured ? "" : "（当前未配置，可预览写法）"}`}
                                     className="inline-flex h-7 items-center rounded-[var(--r-sm)] border px-1.5 text-xs font-medium whitespace-nowrap transition-colors disabled:opacity-50"
                                     style={{
                                         background: active ? theme.accent.primarySoft : "transparent",
@@ -358,7 +358,7 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
                                 data-testid="reverse-prompt-more-models"
                                 disabled={readOnly || compiling}
                                 aria-pressed={!dialectGroups.activeInPrimaryTabs}
-                                title="切换更多模型写法或子版本（¥0）"
+                                title="切换更多模型写法或子版本"
                                 className="inline-flex h-7 items-center gap-0.5 rounded-[var(--r-sm)] border px-1.5 text-xs font-medium whitespace-nowrap transition-colors disabled:opacity-50"
                                 style={{
                                     background: !dialectGroups.activeInPrimaryTabs ? theme.accent.primarySoft : "transparent",
@@ -520,7 +520,7 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
                                         onClick={() => void handleSpawnGroup()}
                                         className="inline-flex h-6 items-center gap-1 rounded-[var(--r-sm)] border px-2 text-xs transition-opacity hover:opacity-85 disabled:opacity-50"
                                         style={{ borderColor: theme.node.edge, color: theme.node.text }}
-                                        title="连同角色/场景锚点图和视频草稿一起搭成分组（¥0）"
+                                        title="连同角色/场景锚点图和视频草稿一起搭成分组"
                                     >
                                         <Layers3 className="size-3" />
                                         <span>搭好锚点分组</span>
@@ -543,7 +543,7 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
 
                         {showTargetModel ? (
                             <div className="text-xs leading-[18px]" style={{ color: theme.node.muted }}>
-                                {dialectSummary}（切换模型与形态不重看视频，¥0）
+                                {dialectSummary}
                             </div>
                         ) : null}
                     </div>

@@ -180,9 +180,9 @@ export function WebDiagnosticsPane() {
         <div className="settings-stack">
             <section className="settings-group space-y-4" aria-label={l("问题反馈", "Send Feedback")}>
                 <div>
-                    <h3 className="text-sm font-medium text-foreground">{l("一键反馈", "Send Feedback")}</h3>
+                    <h3 className="text-sm font-medium text-foreground">{l("意见反馈", "Send Feedback")}</h3>
                     <p className="mt-0.5 text-xs text-foreground/65">
-                        {l("遇到卡顿、报错或体验建议直接告诉我们，无需手动导出文件。", "Report bugs, generation issues, or ideas directly — no manual log exports required.")}
+                        {l("报告卡顿、报错或体验建议。", "Report bugs, issues, or suggestions.")}
                     </p>
                 </div>
 
