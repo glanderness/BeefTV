@@ -1,8 +1,8 @@
 {
   "minAdjacentPrefixCoverageRatio": 0.95,
   "maxHeaderChars": 3566,
-  "maxToolsChars": 49727,
-  "maxHeaderPlusToolsChars": 53173,
+  "maxToolsChars": 50088,
+  "maxHeaderPlusToolsChars": 53381,
   "toolChars": {
     "asset_entity_upsert": 1614,
     "asset_get": 176,
@@ -50,7 +50,7 @@
     "workspace_account_activity": 508,
     "canvas_timeline_deliver": 3565,
     "plan_update": 479,
-    "assistant_decision_card": 2467,
+    "assistant_decision_card": 2828,
     "skill_load": 244,
     "tool_search": 646,
     "codemode": 1362
@@ -282,6 +282,11 @@
     {
       "reason": "时间线 v2 新增音频循环铺底（loop/loopDurationMs）与硬切纯音频跨缝叠化（audioCrossfadeMs）参数",
       "maxToolsChars": 49727
+    },
+    {
+      "reason": "原生交互决策卡新增 interactive_widget 离线沙盒动态互动小工具（widgetHtml/widgetInitialState/widgetHeight）",
+      "maxToolsChars": 50088,
+      "maxHeaderPlusToolsChars": 53381
     }
   ]
 }
