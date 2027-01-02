@@ -38,12 +38,16 @@ export const CAMERA_MOVES = [
     { id: "orbit_left", label: "左环绕" },
     { id: "orbit_right", label: "右环绕" },
     { id: "orbit_180", label: "180° 环绕" },
+    { id: "orbit_360", label: "360° 环绕" },
     { id: "crane_up", label: "升起俯览" },
     { id: "crane_down", label: "下降聚焦" },
     { id: "handheld", label: "轻微手持" },
     { id: "push_to_closeup", label: "推至特写" },
     { id: "rear_chase", label: "背后跟跑" },
     { id: "low_side_track", label: "侧面贴地跟跑" },
+    { id: "dolly_zoom", label: "希区柯克变焦" },
+    { id: "whip_pan", label: "甩镜切入" },
+    { id: "fpv_dive", label: "俯冲穿越" },
 ] as const;
 
 export const DIRECTOR_POSES = [

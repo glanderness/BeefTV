@@ -174,4 +174,130 @@ describe("director-v2 compiler", () => {
         expect(seqPrompt.videoMotionPrompt).toContain("0.0s-3.0s 背后跟追");
         expect(seqPrompt.videoMotionPrompt).toContain("3.0s-5.0s 垂直俯拍");
     });
+
+    test("supports dolly_zoom, whip_pan, fpv_dive, orbit_360, cameraKeyframes, and actor jump arcs/waypoints", () => {
+        const spec = normalizeDirectorStageSpec({
+            ...defaultStageSpec("高阶运镜与腾空路径"),
+            cast: [
+                {
+                    id: "hero",
+                    name: "主角",
+                    colorTag: "blue",
+                    position: [-2, 0, 0],
+                    elevationM: 0,
+                    pose: "run",
+                    waypoints: [
+                        { position: [0, 0, 0], startSec: 0, endSec: 2, style: "linear" },
+                        { position: [2, 0, 0], startSec: 2, endSec: 4, peakHeightM: 1.5, elevationM: 0.8 },
+                    ],
+                },
+                {
+                    id: "balcony",
+                    name: "楼上角色",
+                    colorTag: "red",
+                    position: [-2, 0, 0],
+                    elevationM: 2.5,
+                    pose: "stand",
+                },
+            ],
+            shots: [
+                { id: "dz", name: "变焦", durationSec: 4, shotSize: "medium", angle: "eye_level", subjectId: "hero", focalLengthMm: 35, cameraMove: "dolly_zoom" },
+                { id: "fpv", name: "俯冲", durationSec: 4, shotSize: "medium", angle: "eye_level", subjectId: "hero", focalLengthMm: 24, cameraMove: "fpv_dive" },
+                { id: "wp", name: "甩镜", durationSec: 3, shotSize: "medium", angle: "eye_level", subjectId: "hero", focalLengthMm: 35, cameraMove: "whip_pan" },
+                { id: "o360", name: "360", durationSec: 4, shotSize: "full", angle: "eye_level", subjectId: "hero", focalLengthMm: 35, cameraMove: "orbit_360" },
+                {
+                    id: "kf",
+                    name: "关键帧",
+                    durationSec: 4,
+                    shotSize: "medium",
+                    angle: "eye_level",
+                    subjectId: "hero",
+                    focalLengthMm: 35,
+                    cameraMove: "static",
+                    cameraKeyframes: [
+                        { timeSec: 0, position: [0, 4, 6], target: [0, 1, 0], fovDeg: 60, rollDeg: -10, easing: "linear" },
+                        { timeSec: 2, position: [3, 2, 3], target: [0, 1.2, 0], fovDeg: 45, rollDeg: 8, easing: "snap" },
+                        { timeSec: 4, position: [0, 1.3, 1.5], target: [0, 1.4, 0], fovDeg: 32, rollDeg: 0, easing: "ease_out" },
+                    ],
+                },
+            ],
+        });
+
+        const dz = compileDirectorStage(spec, "dz");
+        // Vertically separated actors are not horizontally pushed apart.
+        expect(dz.cast[0].position[0]).toBeCloseTo(dz.cast[1].position[0], 3);
+        expect(dz.cast[1].position[1]).toBe(2.5);
+        expect(dz.activeShot.endCam.fovDeg).toBeLessThan(dz.activeShot.startCam.fovDeg);
+
+        const midPose = sampleActorAtTime(dz.cast[0], 3);
+        expect(midPose.position[1]).toBeCloseTo(1.9, 1);
+        const endPose = sampleActorAtTime(dz.cast[0], 4.5);
+        expect(endPose.position).toEqual([2, 0.8, 0]);
+
+        const fpv = compileDirectorStage(spec, "fpv").activeShot;
+        expect(fpv.startCam.position[1]).toBeGreaterThan(fpv.endCam.position[1] + 2);
+
+        const wp = compileDirectorStage(spec, "wp").activeShot;
+        expect(Math.abs(wp.startCam.target[0] - wp.endCam.target[0])).toBeGreaterThan(1);
+
+        const o360 = compileDirectorStage(spec, "o360").activeShot;
+        expect(Math.hypot(o360.endCam.position[0] - o360.startCam.position[0], o360.endCam.position[2] - o360.startCam.position[2])).toBeLessThan(0.05);
+
+        const kf = compileDirectorStage(spec, "kf").activeShot;
+        expect(kf.startCam.fovDeg).toBe(60);
+        expect(kf.endCam.fovDeg).toBe(32);
+        expect(kf.startCam.rollDeg).toBe(-10);
+        expect(buildShotPrompts(spec, "kf").videoMotionPrompt).toContain("自定义多段关键帧复合运镜");
+
+        // Group framing parity with Go: empty subjectId with 2+ actors auto-centers on group centroid and orients camera perpendicular to actor axis.
+        const groupSpec = normalizeDirectorStageSpec({
+            ...defaultStageSpec("双人自动居中"),
+            cast: [
+                { id: "a", name: "左角色", colorTag: "blue", position: [-2, 0, -1], elevationM: 2.0, facing: "actor:b", pose: "stand" },
+                { id: "b", name: "右角色", colorTag: "red", position: [2, 0, -1], elevationM: 2.0, facing: "actor:a", pose: "stand" },
+            ],
+            shots: [{ id: "g1", name: "双人环绕", durationSec: 4, shotSize: "full", angle: "eye_level", focalLengthMm: 35, cameraMove: "orbit_360" }],
+        });
+        const grp = compileDirectorStage(groupSpec, "g1");
+        expect(Math.abs(grp.activeShot.startCam.target[0])).toBeLessThan(0.05);
+        expect(grp.activeShot.startCam.target[1]).toBeGreaterThan(3.0);
+        expect(grp.activeShot.startCam.position[2]).toBeGreaterThan(-1);
+
+        // Z-axis two actors: perpendicular camera sits along X (not stacking them along Z).
+        const zGroupSpec = normalizeDirectorStageSpec({
+            ...defaultStageSpec("纵轴双人"),
+            cast: [
+                { id: "a", name: "前", colorTag: "blue", position: [0, 0, -2], facing: "actor:b", pose: "stand" },
+                { id: "b", name: "后", colorTag: "red", position: [0, 0, 2], facing: "actor:a", pose: "stand" },
+            ],
+            shots: [{ id: "g2", name: "侧拍双人", durationSec: 4, shotSize: "full", angle: "eye_level", focalLengthMm: 35, cameraMove: "static" }],
+        });
+        const zGrp = compileDirectorStage(zGroupSpec, "g2");
+        expect(Math.abs(zGrp.activeShot.startCam.position[0])).toBeGreaterThan(2.0);
+
+        // Keyframe 0-value coordinates preserved (not overwritten by truthy || fallbacks) & NaN/Inf sanitized.
+        const edgeKfSpec = normalizeDirectorStageSpec({
+            ...defaultStageSpec("零值与异常值"),
+            shots: [
+                {
+                    id: "ekf",
+                    name: "零值关键帧",
+                    durationSec: 4,
+                    shotSize: "medium",
+                    angle: "eye_level",
+                    focalLengthMm: 35,
+                    cameraMove: "static",
+                    cameraKeyframes: [
+                        { timeSec: 0, position: [0, 0, 3], target: [0, 0, 0], fovDeg: 50, rollDeg: 0, easing: "linear" },
+                        { timeSec: 4, position: [Infinity, NaN, 2], target: [0, 0, 0], fovDeg: NaN, rollDeg: 0, easing: "SNAP" as never },
+                    ],
+                },
+            ],
+        });
+        const ekf = compileDirectorStage(edgeKfSpec, "ekf").activeShot;
+        expect(ekf.startCam.position[1]).toBeCloseTo(0.15, 2);
+        expect(ekf.startCam.target[1]).toBe(0);
+        expect(Number.isFinite(ekf.endCam.position[0])).toBe(true);
+        expect(Number.isFinite(ekf.endCam.fovDeg)).toBe(true);
+    });
 });

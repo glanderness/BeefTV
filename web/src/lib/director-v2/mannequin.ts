@@ -434,7 +434,7 @@ export function buildCapsuleProxy(
 
     const initLean = actor.pose === "run" ? 0.24 : 0;
     body.rotation.x = initLean;
-    root.position.set(actor.position[0], 0, actor.position[2]);
+    root.position.set(actor.position[0], Math.max(0, actor.position[1] || 0), actor.position[2]);
     root.rotation.y = (actor.yawDeg * Math.PI) / 180;
     return root;
 }
@@ -521,7 +521,7 @@ export async function buildActorMannequinAsync(
         };
         root.userData.glbRig = glbRig;
         applyGlbRigPose(glbRig, { position: actor.position, yawDeg: actor.yawDeg, walkPhase: 0, isMoving: false });
-        root.position.set(actor.position[0], 0, actor.position[2]);
+        root.position.set(actor.position[0], Math.max(0, actor.position[1] || 0), actor.position[2]);
         root.rotation.y = (actor.yawDeg * Math.PI) / 180;
         return root;
     } catch {
@@ -759,7 +759,7 @@ export function buildActorMannequin(
         badgeMesh,
     } satisfies MannequinRig;
 
-    root.position.set(actor.position[0], 0, actor.position[2]);
+    root.position.set(actor.position[0], Math.max(0, actor.position[1] || 0), actor.position[2]);
     root.rotation.y = (actor.yawDeg * Math.PI) / 180;
     return root;
 }
@@ -769,13 +769,13 @@ export function applyActorFramePose(
     sample: SampledActorPose,
     cameraPosition?: [number, number, number],
 ) {
-    root.position.set(sample.position[0], 0, sample.position[2]);
+    root.position.set(sample.position[0], Math.max(0, sample.position[1] || 0), sample.position[2]);
     root.rotation.y = (sample.yawDeg * Math.PI) / 180;
 
     const capsuleRig = root.userData.capsuleRig as CapsuleRigState | undefined;
     if (capsuleRig) {
         if (capsuleRig.badgeMesh && cameraPosition) {
-            capsuleRig.badgeMesh.lookAt(cameraPosition[0], capsuleRig.badgeMesh.position.y, cameraPosition[2]);
+            capsuleRig.badgeMesh.lookAt(cameraPosition[0], root.position.y + capsuleRig.badgeMesh.position.y, cameraPosition[2]);
         }
         const isSprint = capsuleRig.pose === "run";
         if (sample.isMoving || isSprint) {
@@ -791,7 +791,7 @@ export function applyActorFramePose(
     const glbRig = root.userData.glbRig as GlbRigState | undefined;
     if (glbRig) {
         if (glbRig.badgeMesh && cameraPosition) {
-            glbRig.badgeMesh.lookAt(cameraPosition[0], glbRig.badgeMesh.position.y, cameraPosition[2]);
+            glbRig.badgeMesh.lookAt(cameraPosition[0], root.position.y + glbRig.badgeMesh.position.y, cameraPosition[2]);
         }
         applyGlbRigPose(glbRig, sample);
         return;
@@ -801,7 +801,7 @@ export function applyActorFramePose(
     if (!rig) return;
 
     if (rig.badgeMesh && cameraPosition) {
-        rig.badgeMesh.lookAt(cameraPosition[0], rig.badgeMesh.position.y, cameraPosition[2]);
+        rig.badgeMesh.lookAt(cameraPosition[0], root.position.y + rig.badgeMesh.position.y, cameraPosition[2]);
     }
 
     if (sample.isMoving) {

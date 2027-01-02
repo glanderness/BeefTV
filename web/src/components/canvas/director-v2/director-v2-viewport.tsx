@@ -219,11 +219,13 @@ export function DirectorV2Viewport({
                 shotId: compiled.activeShot.shotId,
                 durationSec: compiled.activeShot.durationSec,
                 start: compiled.activeShot.samples[0]?.position,
+                mid: compiled.activeShot.midCam?.position,
                 end: compiled.activeShot.samples[compiled.activeShot.samples.length - 1]?.position,
-                castMoves: compiled.cast.map((c) => c.moveTo?.position || null),
+                keyframes: compiled.spec.shots.find((s) => s.id === compiled.activeShot.shotId)?.cameraKeyframes || null,
+                castMoves: compiled.cast.map((c) => ({ m: c.moveTo || null, w: c.waypoints || null })),
                 themeMode,
             }),
-        [compiled.activeShot, compiled.cast, themeMode],
+        [compiled.activeShot, compiled.spec.shots, compiled.cast, themeMode],
     );
 
     // 1. Mount WebGLRenderer, studio lighting, shadows, cameras, ResizeObserver, and pointer handlers ONCE.

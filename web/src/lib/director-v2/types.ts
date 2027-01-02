@@ -27,6 +27,8 @@ export type CastMove = {
     startSec: number;
     endSec: number;
     style?: string;
+    peakHeightM?: number;
+    elevationM?: number;
 };
 
 export type CastMember = {
@@ -36,9 +38,11 @@ export type CastMember = {
     colorTag: string;
     bodyPreset?: string;
     position: Vec3;
+    elevationM?: number;
     facing?: string;
     pose?: string;
     moveTo?: CastMove;
+    waypoints?: CastMove[];
 };
 
 export type StageProp = {
@@ -58,6 +62,17 @@ export type CameraOverride = {
     position: Vec3;
     target: Vec3;
     fovDeg?: number;
+};
+
+export type CameraKeyframeEasing = "linear" | "ease_in_out" | "ease_in" | "ease_out" | "snap";
+
+export type CameraKeyframe = {
+    timeSec: number;
+    position: Vec3;
+    target: Vec3;
+    fovDeg?: number;
+    rollDeg?: number;
+    easing?: CameraKeyframeEasing;
 };
 
 export type ShotExportRefs = {
@@ -82,6 +97,7 @@ export type DirectorShot = {
     cameraMove: string;
     followSubject?: boolean;
     cameraOverride?: CameraOverride;
+    cameraKeyframes?: CameraKeyframe[];
     notes?: string;
     exported?: ShotExportRefs;
 };

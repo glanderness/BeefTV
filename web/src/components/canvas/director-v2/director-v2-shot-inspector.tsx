@@ -36,7 +36,18 @@ const MOVE_GROUPS = [
         title: "升降 · 追逐",
         ids: ["crane_up", "crane_down", "handheld", "rear_chase", "low_side_track"],
     },
+    {
+        title: "高阶 · 穿梭",
+        ids: ["orbit_360", "dolly_zoom", "whip_pan", "fpv_dive"],
+    },
 ] as const;
+
+const MOVE_TOOLTIPS: Partial<Record<string, string>> = {
+    orbit_360: "镜头绕主体完整旋转一圈（360°），适合高潮动作或产品环拍",
+    dolly_zoom: "人物占比基本不变，背景骤然压缩拉远，营造强烈眩晕或压迫感",
+    whip_pan: "镜头从侧方快速横甩切入目标，带来利落的节奏转折",
+    fpv_dive: "从高空斜向俯冲穿入近景，带轻微压弯倾斜感",
+};
 
 export function DirectorV2ShotInspector({
     shot,
@@ -88,11 +99,11 @@ export function DirectorV2ShotInspector({
                             <Plus className="size-3" />
                         </button>
                     </div>
-                    {shot.cameraOverride ? (
+                    {shot.cameraOverride || (shot.cameraKeyframes?.length ?? 0) >= 2 ? (
                         <button
                             type="button"
                             disabled={readOnly}
-                            onClick={() => onUpdateShot({ cameraOverride: undefined })}
+                            onClick={() => onUpdateShot({ cameraOverride: undefined, cameraKeyframes: undefined })}
                             className="director-btn-spring inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[11px] font-medium disabled:opacity-45"
                             style={{ borderColor: "var(--director-glass-border-strong)", background: "var(--director-chip-bg)" }}
                         >
@@ -172,7 +183,7 @@ export function DirectorV2ShotInspector({
                                     type="button"
                                     aria-pressed={active}
                                     disabled={readOnly}
-                                    onClick={() => onUpdateShot({ shotSize: s.id, cameraOverride: undefined })}
+                                    onClick={() => onUpdateShot({ shotSize: s.id, cameraOverride: undefined, cameraKeyframes: undefined })}
                                     className="director-btn-spring h-7 rounded-lg border px-2.5 text-[11px] font-medium disabled:opacity-45"
                                     style={{
                                         borderColor: active ? "var(--director-primary-bg)" : "var(--director-glass-border)",
@@ -200,7 +211,7 @@ export function DirectorV2ShotInspector({
                                     type="button"
                                     aria-pressed={active}
                                     disabled={readOnly}
-                                    onClick={() => onUpdateShot({ angle: a.id, cameraOverride: undefined })}
+                                    onClick={() => onUpdateShot({ angle: a.id, cameraOverride: undefined, cameraKeyframes: undefined })}
                                     className="director-btn-spring h-7 rounded-lg border px-2.5 text-[11px] font-medium disabled:opacity-45"
                                     style={{
                                         borderColor: active ? "var(--director-primary-bg)" : "var(--director-glass-border)",
@@ -239,8 +250,9 @@ export function DirectorV2ShotInspector({
                                         key={move.id}
                                         type="button"
                                         aria-pressed={active}
+                                        title={MOVE_TOOLTIPS[move.id] || move.label}
                                         disabled={readOnly}
-                                        onClick={() => onUpdateShot({ cameraMove: move.id })}
+                                        onClick={() => onUpdateShot({ cameraMove: move.id, cameraKeyframes: undefined })}
                                         className="director-btn-spring inline-flex h-7 items-center gap-1.5 rounded-lg border px-2 text-[11px] font-medium disabled:opacity-45"
                                         style={{
                                             borderColor: active ? "var(--director-primary-bg)" : "var(--director-glass-border)",

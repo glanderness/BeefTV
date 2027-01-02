@@ -55,8 +55,10 @@ func registerDirectorStageOps(r *Registry) {
 			`"pose":{"type":"string"},` +
 			`"slot":{"type":"string","description":"语义站位槽：center、left、right、foreground/front_center、left_foreground/front_left、right_foreground/front_right、background/back_center、left_background/back_left、right_background/back_right、over_shoulder_left、over_shoulder_right、left_of:<id>、right_of:<id>、beside:<id>、behind:<id>、in_front_of:<id>、opposite:<id>"},` +
 			`"position":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},` +
+			`"elevationM":{"type":"number"},` +
 			`"facing":{"type":"string","description":"朝向：camera、left、right 或 actor:<id>"},` +
-			`"moveTo":{"type":"object","properties":{"slot":{"type":"string"},"position":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"startSec":{"type":"number"},"endSec":{"type":"number"},"style":{"type":"string"}}},` +
+			`"moveTo":{"type":"object","properties":{"slot":{"type":"string"},"position":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"startSec":{"type":"number"},"endSec":{"type":"number"},"style":{"type":"string"},"peakHeightM":{"type":"number"},"elevationM":{"type":"number"}}},` +
+			`"waypoints":{"type":"array","items":{"type":"object","properties":{"slot":{"type":"string"},"position":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"startSec":{"type":"number"},"endSec":{"type":"number"},"style":{"type":"string"},"peakHeightM":{"type":"number"},"elevationM":{"type":"number"}}}},` +
 			`"propId":{"type":"string"},` +
 			`"preset":{"type":"string"},` +
 			`"shape":{"type":"string","enum":["box","cylinder","sphere","cone","plane"]},` +
@@ -85,9 +87,10 @@ func registerDirectorStageOps(r *Registry) {
 			`"name":{"type":"string"},` +
 			`"shotSize":{"type":"string","enum":["extreme_wide","wide","full","medium","medium_close","close_up","extreme_close_up"]},` +
 			`"angle":{"type":"string","enum":["eye_level","low_angle","high_angle","over_shoulder","dutch","bird_eye","rear_chase","low_side_track"]},` +
-			`"cameraMove":{"type":"string","enum":["static","dolly_in","dolly_out","truck_left","truck_right","orbit_left","orbit_right","orbit_180","crane_up","crane_down","handheld","push_to_closeup","rear_chase","low_side_track"]},` +
+			`"cameraMove":{"type":"string","enum":["static","dolly_in","dolly_out","truck_left","truck_right","orbit_left","orbit_right","orbit_180","orbit_360","crane_up","crane_down","handheld","push_to_closeup","rear_chase","low_side_track","dolly_zoom","whip_pan","fpv_dive"]},` +
 			`"followSubject":{"type":"boolean"},` +
 			`"cameraOverride":{"type":"object","properties":{"position":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"target":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"fovDeg":{"type":"number"}}},` +
+			`"cameraKeyframes":{"type":"array","items":{"type":"object","properties":{"timeSec":{"type":"number"},"position":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"target":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3},"fovDeg":{"type":"number"},"rollDeg":{"type":"number"},"easing":{"type":"string","enum":["linear","ease_in_out","ease_in","ease_out","snap"]}}}},` +
 			`"focalLengthMm":{"type":"number"},` +
 			`"durationSec":{"type":"number"},` +
 			`"subjectId":{"type":"string"},` +

@@ -40,12 +40,16 @@ var moveLabels = map[string]string{
 	"orbit_left":      "镜头向左环绕摇移",
 	"orbit_right":     "镜头向右环绕摇移",
 	"orbit_180":       "镜头 180 度环绕切换视角",
+	"orbit_360":       "镜头 360 度完整环绕主体",
 	"crane_up":        "镜头平稳升起揭示空间",
 	"crane_down":      "镜头由高处缓缓降落聚焦主体",
 	"handheld":        "轻度纪实手持呼吸感",
 	"push_to_closeup": "从当前景别推近至人物特写",
 	"rear_chase":      "背后贴身追逐跟拍",
 	"low_side_track":  "低角度侧面平行跟跑",
+	"dolly_zoom":      "希区柯克式滑动变焦（推拉与焦距反向锁定主体占比）",
+	"whip_pan":        "高速甩镜横扫切入目标",
+	"fpv_dive":        "高空俯冲贴近穿越运镜",
 }
 
 var poseLabels = map[string]string{
@@ -102,7 +106,8 @@ func BuildSequencePrompts(spec DirectorStageSpec, shotID string) CompiledPrompts
 	return buildPrompts(spec, shotID, true)
 }
 
-func buildPrompts(spec DirectorStageSpec, shotID string, sequence bool) CompiledPrompts {
+func buildPrompts(raw DirectorStageSpec, shotID string, sequence bool) CompiledPrompts {
+	spec := cloneSpecSlices(raw)
 	spec.Normalize()
 	shot := spec.FindShot(shotID)
 	if shot == nil {
@@ -118,7 +123,9 @@ func buildPrompts(spec DirectorStageSpec, shotID string, sequence bool) Compiled
 		angleCN = "平视机位"
 	}
 	moveCN := moveLabels[shot.CameraMove]
-	if moveCN == "" {
+	if len(shot.CameraKeyframes) >= 2 {
+		moveCN = "自定义多段关键帧复合运镜"
+	} else if moveCN == "" {
 		moveCN = "稳定运镜"
 	}
 	sceneDesc := templateLabels[spec.Stage.TemplateID]
@@ -156,8 +163,22 @@ func buildPrompts(spec DirectorStageSpec, shotID string, sequence bool) Compiled
 			groupOrder = append(groupOrder, c.ColorTag)
 		}
 		g.names = append(g.names, c.Name)
-		if c.MoveTo != nil {
-			motionParts = append(motionParts, fmt.Sprintf("%s角色「%s」在 %.1f-%.1fs 保持%s并向目标站位推进", colorCN, c.Name, c.MoveTo.StartSec, c.MoveTo.EndSec, poseCN))
+		if len(c.Waypoints) > 0 {
+			segDescs := make([]string, 0, len(c.Waypoints))
+			for _, wp := range c.Waypoints {
+				arc := ""
+				if wp.PeakHeightM >= 0.2 {
+					arc = fmt.Sprintf("腾空跃起约 %.1fm ", wp.PeakHeightM)
+				}
+				segDescs = append(segDescs, fmt.Sprintf("%.1f-%.1fs %s移向目标点", wp.StartSec, wp.EndSec, arc))
+			}
+			motionParts = append(motionParts, fmt.Sprintf("%s角色「%s」依次完成多段走位（%s）", colorCN, c.Name, strings.Join(segDescs, " → ")))
+		} else if c.MoveTo != nil {
+			arc := ""
+			if c.MoveTo.PeakHeightM >= 0.2 {
+				arc = fmt.Sprintf("并腾空跃起约 %.1fm ", c.MoveTo.PeakHeightM)
+			}
+			motionParts = append(motionParts, fmt.Sprintf("%s角色「%s」在 %.1f-%.1fs 保持%s%s向目标站位推进", colorCN, c.Name, c.MoveTo.StartSec, c.MoveTo.EndSec, poseCN, arc))
 		} else {
 			motionParts = append(motionParts, fmt.Sprintf("%s角色「%s」保持%s并呈现自然呼吸微动态", colorCN, c.Name, poseCN))
 		}

@@ -1,7 +1,10 @@
+import { clampNum, finiteOr, normalizeKeyframeEasing, sampleCameraKeyframes, sampleCameraMoveFrame } from "./camera-motion";
 import { angleLabel, COLOR_TAG_LABEL, moveLabel, poseLabel, shotSizeLabel, templateLabel } from "./presets";
 import type {
+    CameraKeyframe,
     CameraSample,
     CastMember,
+    CastMove,
     CompiledCastMember,
     CompiledPrompts,
     CompiledSequenceSegment,
@@ -169,39 +172,83 @@ export function defaultStageSpec(title = "3D 导演片场"): DirectorStageSpec {
     };
 }
 
+function normalizeCastMove(mv: CastMove): CastMove {
+    const startSec = Math.max(0, finiteOr(mv.startSec, 0));
+    const rawEnd = finiteOr(mv.endSec, NaN);
+    const endSec = Number.isFinite(rawEnd) && rawEnd > startSec ? Math.max(startSec + 0.2, rawEnd) : startSec + 3;
+    const elevationM = clampNum(finiteOr(mv.elevationM, 0), 0, 20);
+    return {
+        ...mv,
+        position: [finiteOr(mv.position?.[0], 0), elevationM, finiteOr(mv.position?.[2], 0)],
+        startSec,
+        endSec,
+        peakHeightM: clampNum(finiteOr(mv.peakHeightM, 0), 0, 10),
+        elevationM,
+    };
+}
+
 export function normalizeDirectorStageSpec(raw?: Partial<DirectorStageSpec> | null, fallbackTitle?: string): DirectorStageSpec {
     const base = defaultStageSpec(raw?.title || fallbackTitle);
     if (!raw) return base;
     const stageKind = raw.stage?.kind === "metric_3d" || raw.stage?.kind === "depth_mesh" ? raw.stage.kind : "template";
-    const cast: CastMember[] = (raw.cast || []).map((m, idx) => ({
-        ...m,
-        id: m.id?.trim() || `actor-${idx + 1}`,
-        name: m.name?.trim() || `角色 ${idx + 1}`,
-        colorTag: m.colorTag || ["red", "blue", "amber", "emerald", "violet", "slate"][idx % 6],
-        bodyPreset: m.bodyPreset || "standard_male",
-        pose: m.pose || "stand",
-        facing: m.facing || "camera",
-        position: [Number(m.position?.[0] || 0), 0, Number(m.position?.[2] || 0)],
-        moveTo: m.moveTo
-            ? {
-                  ...m.moveTo,
-                  position: [Number(m.moveTo.position?.[0] || 0), 0, Number(m.moveTo.position?.[2] || 0)],
-                  startSec: Number(m.moveTo.startSec || 0),
-                  endSec: Math.max(Number(m.moveTo.startSec || 0) + 1, Number(m.moveTo.endSec || 3)),
-              }
-            : undefined,
-    }));
-    const shots: DirectorShot[] = (raw.shots && raw.shots.length ? raw.shots : base.shots).map((s, idx) => ({
-        ...s,
-        id: s.id?.trim() || `shot-${idx + 1}`,
-        name: s.name?.trim() || `镜 ${idx + 1}`,
-        durationSec: s.durationSec > 0 && s.durationSec <= DIRECTOR_MAX_DURATION_SEC ? s.durationSec : DEFAULT_DURATION_SEC,
-        fps: s.fps && s.fps > 0 ? s.fps : DEFAULT_FPS,
-        shotSize: s.shotSize || "medium",
-        angle: s.angle || "eye_level",
-        focalLengthMm: s.focalLengthMm && s.focalLengthMm >= 14 && s.focalLengthMm <= 200 ? s.focalLengthMm : DEFAULT_FOCAL_MM,
-        cameraMove: s.cameraMove || "static",
-    }));
+    const cast: CastMember[] = (raw.cast || []).map((m, idx) => {
+        const elevationM = clampNum(Number(m.elevationM || 0), 0, 20);
+        const waypoints = Array.isArray(m.waypoints) && m.waypoints.length
+            ? m.waypoints.map(normalizeCastMove).sort((a, b) => a.startSec - b.startSec)
+            : undefined;
+        return {
+            ...m,
+            id: m.id?.trim() || `actor-${idx + 1}`,
+            name: m.name?.trim() || `角色 ${idx + 1}`,
+            colorTag: m.colorTag || ["red", "blue", "amber", "emerald", "violet", "slate"][idx % 6],
+            bodyPreset: m.bodyPreset || "standard_male",
+            pose: m.pose || "stand",
+            facing: m.facing || "camera",
+            elevationM,
+            position: [finiteOr(m.position?.[0], 0), elevationM, finiteOr(m.position?.[2], 0)],
+            moveTo: m.moveTo ? normalizeCastMove(m.moveTo) : undefined,
+            waypoints,
+        };
+    });
+    const shots: DirectorShot[] = (raw.shots && raw.shots.length ? raw.shots : base.shots).map((s, idx) => {
+        const rawDur = finiteOr(s.durationSec, NaN);
+        const durationSec = Number.isFinite(rawDur) && rawDur > 0 && rawDur <= DIRECTOR_MAX_DURATION_SEC ? rawDur : DEFAULT_DURATION_SEC;
+        const rawFocal = finiteOr(s.focalLengthMm, NaN);
+        const focalLengthMm = Number.isFinite(rawFocal) && rawFocal >= 14 && rawFocal <= 200 ? rawFocal : DEFAULT_FOCAL_MM;
+        const defaultFov = focalToFovDeg(focalLengthMm);
+        const cameraKeyframes: CameraKeyframe[] | undefined =
+            Array.isArray(s.cameraKeyframes) && s.cameraKeyframes.length
+                ? s.cameraKeyframes
+                      .map((kf) => {
+                          const rawFov = finiteOr(kf.fovDeg, NaN);
+                          return {
+                              timeSec: clampNum(finiteOr(kf.timeSec, 0), 0, durationSec),
+                              position: [
+                                  finiteOr(kf.position?.[0], 0),
+                                  Math.max(0.15, finiteOr(kf.position?.[1], 1.5)),
+                                  finiteOr(kf.position?.[2], 0),
+                              ] as Vec3,
+                              target: [finiteOr(kf.target?.[0], 0), finiteOr(kf.target?.[1], 1), finiteOr(kf.target?.[2], 0)] as Vec3,
+                              fovDeg: Number.isFinite(rawFov) && rawFov > 0 ? clampNum(rawFov, 15, 100) : defaultFov,
+                              rollDeg: clampNum(finiteOr(kf.rollDeg, 0), -45, 45),
+                              easing: normalizeKeyframeEasing(kf.easing),
+                          };
+                      })
+                      .sort((a, b) => a.timeSec - b.timeSec)
+                : undefined;
+        return {
+            ...s,
+            id: s.id?.trim() || `shot-${idx + 1}`,
+            name: s.name?.trim() || `镜 ${idx + 1}`,
+            durationSec,
+            fps: s.fps && s.fps > 0 ? s.fps : DEFAULT_FPS,
+            shotSize: s.shotSize || "medium",
+            angle: s.angle || "eye_level",
+            focalLengthMm,
+            cameraMove: s.cameraMove || "static",
+            cameraKeyframes,
+        };
+    });
     const activeShotId = shots.some((s) => s.id === raw.activeShotId) ? raw.activeShotId! : shots[0].id;
     return {
         version: 2,
@@ -227,8 +274,8 @@ export function normalizeDirectorStageSpec(raw?: Partial<DirectorStageSpec> | nu
 }
 
 function focalToFovDeg(focalMm: number): number {
-    const mm = focalMm >= 14 && focalMm <= 200 ? focalMm : DEFAULT_FOCAL_MM;
-    return (2 * Math.atan(20.25 / (2 * mm)) * 180) / Math.PI;
+    const mm = Number.isFinite(focalMm) && focalMm >= 14 && focalMm <= 200 ? focalMm : DEFAULT_FOCAL_MM;
+    return clampNum((2 * Math.atan(20.25 / (2 * mm)) * 180) / Math.PI, 15, 100);
 }
 
 function shotDistanceForSize(shotSize: string, heightM: number): number {
@@ -286,28 +333,111 @@ function resolveActorYaw(actor: CastMember, cast: CastMember[], camPos: Vec3): n
     return (Math.atan2(dx, dz) * 180) / Math.PI;
 }
 
+function actorSegments(actor?: CastMember): CastMove[] {
+    if (!actor) return [];
+    if (actor.waypoints && actor.waypoints.length > 0) return actor.waypoints;
+    if (actor.moveTo) return [actor.moveTo];
+    return [];
+}
+
 function actorTravelDirXZ(actor?: CastMember): [number, number] {
-    if (!actor?.moveTo) return [0, -1];
-    const dx = actor.moveTo.position[0] - actor.position[0];
-    const dz = actor.moveTo.position[2] - actor.position[2];
+    const segs = actorSegments(actor);
+    if (!actor || !segs.length) return [0, -1];
+    const dx = segs[0].position[0] - actor.position[0];
+    const dz = segs[0].position[2] - actor.position[2];
     const len = Math.hypot(dx, dz);
     if (len < 0.05) return [0, -1];
     return [dx / len, dz / len];
 }
 
 function solveShotCamera(spec: DirectorStageSpec, shot: DirectorShot, timeOffsetSec = 0): CompiledShot {
-    const subject = findSubject(spec, shot.subjectId);
+    const requestedId = (shot.subjectId || "").trim();
+    const explicitActor = requestedId
+        ? spec.cast.find((c) => c.id.toLowerCase() === requestedId.toLowerCase() || c.name.toLowerCase() === requestedId.toLowerCase())
+        : undefined;
+    const useGroupFraming =
+        !explicitActor &&
+        spec.cast.length >= 2 &&
+        shot.angle !== "over_shoulder" &&
+        shot.angle !== "rear_chase" &&
+        shot.angle !== "low_side_track" &&
+        shot.angle !== "bird_eye" &&
+        shot.cameraMove !== "rear_chase" &&
+        shot.cameraMove !== "low_side_track";
+
+    const subject = explicitActor || findSubject(spec, shot.subjectId);
     const subjSampleAtStart = subject
         ? sampleActorAtTime({ ...subject, heightM: actorHeightForPreset(subject.bodyPreset), yawDeg: 0 }, timeOffsetSec)
         : undefined;
-    const subjPos: Vec3 = subjSampleAtStart ? subjSampleAtStart.position : subject ? subject.position : [0, 0, 0];
-    const subjHeight = actorHeightForPreset(subject?.bodyPreset);
-    const targetY = subjHeight * (shot.shotSize.includes("close") ? 0.88 : 0.74);
-    let target: Vec3 = [subjPos[0], targetY, subjPos[2]];
-
+    let subjPos: Vec3 = subjSampleAtStart ? subjSampleAtStart.position : subject ? subject.position : [0, 0, 0];
+    let subjHeight = actorHeightForPreset(subject?.bodyPreset);
     let fov = focalToFovDeg(shot.focalLengthMm || DEFAULT_FOCAL_MM);
     let dist = shotDistanceForSize(shot.shotSize, subjHeight);
-    let camPos: Vec3 = [subjPos[0], targetY + 0.08, subjPos[2] + dist];
+    let groupCenteredOnProp = false;
+    let groupStartCentroid: Vec3 = [0, 0, 0];
+    let camDirX = 0;
+    let camDirZ = 1;
+
+    if (useGroupFraming) {
+        let sumX = 0;
+        let sumY = 0;
+        let sumZ = 0;
+        let sumH = 0;
+        let minX = Infinity;
+        let maxX = -Infinity;
+        let minZ = Infinity;
+        let maxZ = -Infinity;
+        for (const a of spec.cast) {
+            const p = sampleActorAtTime({ ...a, heightM: actorHeightForPreset(a.bodyPreset), yawDeg: 0 }, timeOffsetSec).position;
+            sumX += p[0];
+            sumY += p[1];
+            sumZ += p[2];
+            sumH += actorHeightForPreset(a.bodyPreset);
+            minX = Math.min(minX, p[0]);
+            maxX = Math.max(maxX, p[0]);
+            minZ = Math.min(minZ, p[2]);
+            maxZ = Math.max(maxZ, p[2]);
+        }
+        let cx = sumX / spec.cast.length;
+        let cy = sumY / spec.cast.length;
+        let cz = sumZ / spec.cast.length;
+        groupStartCentroid = [+cx.toFixed(3), +cy.toFixed(3), +cz.toFixed(3)];
+        if (requestedId) {
+            const prop = spec.props.find((pr) => pr.id.toLowerCase() === requestedId.toLowerCase());
+            if (prop) {
+                cx = prop.position[0];
+                cy = prop.position[1];
+                cz = prop.position[2];
+                groupCenteredOnProp = true;
+            }
+        }
+        subjPos = [+cx.toFixed(3), +cy.toFixed(3), +cz.toFixed(3)];
+        subjHeight = sumH / spec.cast.length;
+        const p0 = sampleActorAtTime({ ...spec.cast[0], heightM: actorHeightForPreset(spec.cast[0].bodyPreset), yawDeg: 0 }, timeOffsetSec).position;
+        const p1 = sampleActorAtTime({ ...spec.cast[1], heightM: actorHeightForPreset(spec.cast[1].bodyPreset), yawDeg: 0 }, timeOffsetSec).position;
+        const ax = p1[0] - p0[0];
+        const az = p1[2] - p0[2];
+        const aLen = Math.hypot(ax, az);
+        if (aLen > 0.25) {
+            let nx = -az / aLen;
+            let nz = ax / aLen;
+            if (nz < 0) {
+                nx = -nx;
+                nz = -nz;
+            }
+            camDirX = nx;
+            camDirZ = nz;
+        }
+        const span = Math.hypot(maxX - minX, maxZ - minZ);
+        const tanHalfV = Math.tan(((fov * Math.PI) / 180) * 0.5);
+        const tanHalfH = Math.max(0.28, tanHalfV * (16 / 9));
+        const spanDist = (span * 0.5 + 0.55) / (0.76 * tanHalfH);
+        dist = Math.max(shotDistanceForSize(shot.shotSize, subjHeight), spanDist);
+    }
+
+    const targetY = subjPos[1] + subjHeight * (shot.shotSize.includes("close") ? 0.88 : 0.74);
+    let target: Vec3 = [subjPos[0], targetY, subjPos[2]];
+    let camPos: Vec3 = [subjPos[0] + camDirX * dist, targetY + 0.08, subjPos[2] + camDirZ * dist];
     let rollDeg = 0;
 
     const [dirX, dirZ] = actorTravelDirXZ(subject);
@@ -399,6 +529,7 @@ function solveShotCamera(spec: DirectorStageSpec, shot: DirectorShot, timeOffset
 
     const followSubject = Boolean(
         subject &&
+        !groupCenteredOnProp &&
         (shot.followSubject ||
             shot.angle === "rear_chase" ||
             shot.angle === "low_side_track" ||
@@ -410,68 +541,66 @@ function solveShotCamera(spec: DirectorStageSpec, shot: DirectorShot, timeOffset
     const dur = shot.durationSec > 0 ? shot.durationSec : DEFAULT_DURATION_SEC;
     const totalFrames = Math.max(2, Math.round(fps * dur));
     const samples: CameraSample[] = [];
+    const followDeltaAt = (rawT: number): Vec3 => {
+        if (!followSubject || !subject) return [0, 0, 0];
+        if (useGroupFraming) {
+            let sx = 0;
+            let sy = 0;
+            let sz = 0;
+            for (const a of spec.cast) {
+                const pt = sampleActorAtTime({ ...a, heightM: actorHeightForPreset(a.bodyPreset), yawDeg: 0 }, timeOffsetSec + rawT * dur).position;
+                sx += pt[0];
+                sy += pt[1];
+                sz += pt[2];
+            }
+            return [
+                sx / spec.cast.length - groupStartCentroid[0],
+                sy / spec.cast.length - groupStartCentroid[1],
+                sz / spec.cast.length - groupStartCentroid[2],
+            ];
+        }
+        const cur = sampleActorAtTime({ ...subject, heightM: subjHeight, yawDeg: 0 }, timeOffsetSec + rawT * dur);
+        return [cur.position[0] - subjPos[0], cur.position[1] - subjPos[1], cur.position[2] - subjPos[2]];
+    };
+    if (shot.cameraKeyframes && shot.cameraKeyframes.length >= 2) {
+        for (let f = 0; f < totalFrames; f++) {
+            const rawT = totalFrames > 1 ? f / (totalFrames - 1) : 0;
+            const s = sampleCameraKeyframes(shot.cameraKeyframes, rawT * dur, fov);
+            const [dx, dy, dz] = followDeltaAt(rawT);
+            if (dx !== 0 || dy !== 0 || dz !== 0) {
+                s.position = [+(s.position[0] + dx).toFixed(3), +Math.max(0.15, s.position[1] + dy).toFixed(3), +(s.position[2] + dz).toFixed(3)];
+                s.target = [+(s.target[0] + dx).toFixed(3), +(s.target[1] + dy).toFixed(3), +(s.target[2] + dz).toFixed(3)];
+            }
+            samples.push(s);
+        }
+        return {
+            shotId: shot.id,
+            name: shot.name,
+            durationSec: dur,
+            fps,
+            fovDeg: samples[0].fovDeg,
+            startCam: samples[0],
+            midCam: samples[Math.floor(samples.length / 2)],
+            endCam: samples[samples.length - 1],
+            samples,
+        };
+    }
     const baseDx = camPos[0] - target[0];
+    const baseDy = camPos[1] - target[1];
     const baseDz = camPos[2] - target[2];
+    const baseDist = Math.max(0.2, Math.hypot(baseDx, baseDy, baseDz));
+    const rxRaw = baseDz;
+    const rzRaw = -baseDx;
+    const rLen = Math.hypot(rxRaw, rzRaw);
+    const rx = rLen > 1e-4 ? rxRaw / rLen : 1;
+    const rz = rLen > 1e-4 ? rzRaw / rLen : 0;
 
     for (let f = 0; f < totalFrames; f++) {
         const rawT = totalFrames > 1 ? f / (totalFrames - 1) : 0;
-        const u = rawT * rawT * (3 - 2 * rawT);
-        let followDx = 0;
-        let followDz = 0;
-        if (followSubject && subject) {
-            const cur = sampleActorAtTime({ ...subject, heightM: subjHeight, yawDeg: 0 }, timeOffsetSec + rawT * dur);
-            followDx = cur.position[0] - subjPos[0];
-            followDz = cur.position[2] - subjPos[2];
-        }
-        let p: Vec3 = [camPos[0] + followDx, camPos[1], camPos[2] + followDz];
-        const tTarget: Vec3 = [target[0] + followDx, target[1], target[2] + followDz];
-        const sampleFov = fov;
-        let sampleRoll = rollDeg;
-
-        switch (shot.cameraMove) {
-            case "dolly_in":
-                p = [tTarget[0] + baseDx * (1 - 0.35 * u), camPos[1] + (tTarget[1] - camPos[1]) * 0.15 * u, tTarget[2] + baseDz * (1 - 0.35 * u)];
-                break;
-            case "dolly_out":
-                p = [tTarget[0] + baseDx * (1 + 0.45 * u), camPos[1] + 0.25 * u, tTarget[2] + baseDz * (1 + 0.45 * u)];
-                break;
-            case "push_to_closeup":
-                p = [tTarget[0] + baseDx * (1 - 0.55 * u), camPos[1] + (subjHeight * 0.88 - camPos[1]) * u, tTarget[2] + baseDz * (1 - 0.55 * u)];
-                tTarget[1] = tTarget[1] + (subjHeight * 0.88 - tTarget[1]) * u;
-                break;
-            case "truck_left":
-                p[0] -= 1.5 * u;
-                tTarget[0] -= 1.2 * u;
-                break;
-            case "truck_right":
-                p[0] += 1.5 * u;
-                tTarget[0] += 1.2 * u;
-                break;
-            case "orbit_left":
-            case "orbit_right":
-            case "orbit_180": {
-                const totalRad = shot.cameraMove === "orbit_left" ? -Math.PI / 4 : shot.cameraMove === "orbit_right" ? Math.PI / 4 : Math.PI;
-                const theta = totalRad * u;
-                const cosT = Math.cos(theta);
-                const sinT = Math.sin(theta);
-                p[0] = tTarget[0] + baseDx * cosT - baseDz * sinT;
-                p[2] = tTarget[2] + baseDx * sinT + baseDz * cosT;
-                break;
-            }
-            case "crane_up":
-                p[1] += 1.6 * u;
-                p[2] += 0.7 * u;
-                break;
-            case "crane_down":
-                p[1] = Math.max(0.45, p[1] - 1.2 * u);
-                break;
-            case "handheld":
-                p[0] += 0.04 * Math.sin(rawT * 2 * Math.PI * 2.5);
-                p[1] += 0.025 * Math.cos(rawT * 2 * Math.PI * 3.1);
-                sampleRoll += 1.2 * Math.sin(rawT * 2 * Math.PI * 1.8);
-                break;
-        }
-        samples.push({ timeSec: +(rawT * dur).toFixed(3), position: p, target: tTarget, fovDeg: sampleFov, rollDeg: sampleRoll });
+        const [followDx, followDy, followDz] = followDeltaAt(rawT);
+        const p: Vec3 = [camPos[0] + followDx, Math.max(0.15, camPos[1] + followDy), camPos[2] + followDz];
+        const tTarget: Vec3 = [target[0] + followDx, target[1] + followDy, target[2] + followDz];
+        samples.push(sampleCameraMoveFrame(shot.cameraMove, p, tTarget, baseDx, baseDy, baseDz, baseDist, rx, rz, fov, rollDeg, subjHeight, subjPos[1] + followDy, rawT, dur));
     }
 
     return {
@@ -490,11 +619,12 @@ function solveShotCamera(spec: DirectorStageSpec, shot: DirectorShot, timeOffset
 export function compileDirectorStage(raw: DirectorStageSpec, shotId?: string): CompiledStage {
     const spec = normalizeDirectorStageSpec(raw);
     const activeShot = spec.shots.find((s) => s.id === (shotId || spec.activeShotId)) || spec.shots[0];
-    const castCopy: CastMember[] = spec.cast.map((c) => ({ ...c, position: [c.position[0], 0, c.position[2]] }));
+    const castCopy: CastMember[] = spec.cast.map((c) => ({ ...c, position: [c.position[0], c.elevationM || 0, c.position[2]] }));
     const warnings: CompiledWarning[] = [];
 
     for (let i = 0; i < castCopy.length; i++) {
         for (let j = i + 1; j < castCopy.length; j++) {
+            if (Math.abs(castCopy[j].position[1] - castCopy[i].position[1]) >= 1.2) continue;
             const dx = castCopy[j].position[0] - castCopy[i].position[0];
             const dz = castCopy[j].position[2] - castCopy[i].position[2];
             const dist = Math.hypot(dx, dz);
@@ -578,47 +708,57 @@ function actorStridePhaseOffset(actorId: string): number {
 }
 
 export function sampleActorAtTime(actor: CompiledCastMember, timeSec: number): SampledActorPose {
-    const move = actor.moveTo;
-    if (!move) {
+    const segs = actorSegments(actor);
+    if (!segs.length) {
         return { position: actor.position, yawDeg: actor.yawDeg, isMoving: false, walkPhase: 0 };
     }
-    const startSec = Number.isFinite(move.startSec) ? move.startSec : 0;
-    const endSec = Math.max(startSec + 0.2, Number.isFinite(move.endSec) ? move.endSec : startSec + 3);
-    const dx = move.position[0] - actor.position[0];
-    const dz = move.position[2] - actor.position[2];
-    const movedDist = Math.hypot(dx, dz);
-    const travelYaw = movedDist > 0.05 ? (Math.atan2(dx, dz) * 180) / Math.PI : actor.yawDeg;
-
-    const isContinuous = actor.pose === "run" || move.style === "linear";
     const phaseBase = actorStridePhaseOffset(actor.id);
-    if (timeSec < startSec) {
-        return { position: actor.position, yawDeg: actor.yawDeg, isMoving: false, walkPhase: phaseBase };
+    let prevPos: Vec3 = [actor.position[0], actor.elevationM || actor.position[1] || 0, actor.position[2]];
+    let prevYaw = actor.yawDeg;
+
+    for (const seg of segs) {
+        const startSec = Number.isFinite(seg.startSec) ? seg.startSec : 0;
+        const endSec = Math.max(startSec + 0.2, Number.isFinite(seg.endSec) ? seg.endSec : startSec + 3);
+        const endPos: Vec3 = [seg.position[0], clampNum(Number(seg.elevationM || 0), 0, 20), seg.position[2]];
+        const dx = endPos[0] - prevPos[0];
+        const dz = endPos[2] - prevPos[2];
+        const movedDist = Math.hypot(dx, dz);
+        const travelYaw = movedDist > 0.05 ? (Math.atan2(dx, dz) * 180) / Math.PI : prevYaw;
+        const peakH = clampNum(Number(seg.peakHeightM || 0), 0, 10);
+        const isContinuous = actor.pose === "run" || (seg.style || "").trim().toLowerCase() === "linear" || peakH > 0;
+
+        if (timeSec < startSec) {
+            return { position: prevPos, yawDeg: prevYaw, isMoving: false, walkPhase: phaseBase };
+        }
+        if (timeSec === startSec) {
+            return {
+                position: prevPos,
+                yawDeg: isContinuous ? travelYaw : prevYaw,
+                isMoving: isContinuous && movedDist > 0.05,
+                walkPhase: phaseBase,
+            };
+        }
+        if (timeSec < endSec) {
+            const rawT = (timeSec - startSec) / (endSec - startSec);
+            const u = isContinuous ? rawT : rawT * rawT * (3 - 2 * rawT);
+            const arcY = 4 * rawT * (1 - rawT) * peakH;
+            const pos: Vec3 = [
+                +(prevPos[0] + dx * u).toFixed(3),
+                +Math.max(0, prevPos[1] + (endPos[1] - prevPos[1]) * u + arcY).toFixed(3),
+                +(prevPos[2] + dz * u).toFixed(3),
+            ];
+            const cadence = actor.pose === "run" ? 5.2 : 3.2;
+            return {
+                position: pos,
+                yawDeg: travelYaw,
+                isMoving: movedDist > 0.05 || peakH > 0.1,
+                walkPhase: phaseBase + (timeSec - startSec) * Math.PI * cadence,
+            };
+        }
+        prevPos = endPos;
+        prevYaw = travelYaw;
     }
-    if (timeSec === startSec) {
-        return {
-            position: actor.position,
-            yawDeg: isContinuous ? travelYaw : actor.yawDeg,
-            isMoving: isContinuous && movedDist > 0.05,
-            walkPhase: phaseBase,
-        };
-    }
-    if (timeSec >= endSec) {
-        return { position: [move.position[0], 0, move.position[2]], yawDeg: travelYaw, isMoving: false, walkPhase: phaseBase };
-    }
-    const rawT = (timeSec - startSec) / (endSec - startSec);
-    const u = isContinuous ? rawT : rawT * rawT * (3 - 2 * rawT);
-    const pos: Vec3 = [
-        +(actor.position[0] + dx * u).toFixed(3),
-        0,
-        +(actor.position[2] + dz * u).toFixed(3),
-    ];
-    const cadence = actor.pose === "run" ? 5.2 : 3.2;
-    return {
-        position: pos,
-        yawDeg: travelYaw,
-        isMoving: movedDist > 0.05,
-        walkPhase: phaseBase + (timeSec - startSec) * Math.PI * cadence,
-    };
+    return { position: prevPos, yawDeg: prevYaw, isMoving: false, walkPhase: phaseBase };
 }
 
 export function sampleCameraAtTime(shot: CompiledShot, timeSec: number): CameraSample {
@@ -711,14 +851,23 @@ export function buildShotPrompts(raw: DirectorStageSpec, shotId?: string, sequen
         spec.cast
             .map((c) => {
                 const colorCn = COLOR_TAG_LABEL[c.colorTag] || c.colorTag;
+                if (c.waypoints && c.waypoints.length > 0) {
+                    const segs = c.waypoints.map((w) => {
+                        const arc = w.peakHeightM && w.peakHeightM >= 0.2 ? `腾空跃起约 ${w.peakHeightM.toFixed(1)}m ` : "";
+                        return `${w.startSec.toFixed(1)}-${w.endSec.toFixed(1)}s ${arc}移向目标点`;
+                    });
+                    return `${colorCn}角色「${c.name}」依次完成多段走位（${segs.join(" → ")}）`;
+                }
                 if (c.moveTo) {
-                    return `${colorCn}角色「${c.name}」在 ${c.moveTo.startSec.toFixed(1)}-${c.moveTo.endSec.toFixed(1)}s 保持${poseLabel(c.pose)}并向目标站位推进`;
+                    const arc = c.moveTo.peakHeightM && c.moveTo.peakHeightM >= 0.2 ? `并腾空跃起约 ${c.moveTo.peakHeightM.toFixed(1)}m ` : "";
+                    return `${colorCn}角色「${c.name}」在 ${c.moveTo.startSec.toFixed(1)}-${c.moveTo.endSec.toFixed(1)}s 保持${poseLabel(c.pose)}${arc}向目标站位推进`;
                 }
                 return `${colorCn}角色「${c.name}」保持${poseLabel(c.pose)}`;
             })
             .join("；") || "人物动作自然连贯";
 
-    let timelineNote = `遵循白模参考视频中的机位运动（${moveLabel(shot.cameraMove)}，约 ${shot.durationSec.toFixed(1)}s）与空间位置关系`;
+    const moveDesc = shot.cameraKeyframes && shot.cameraKeyframes.length >= 2 ? "自定义多段关键帧复合运镜" : moveLabel(shot.cameraMove);
+    let timelineNote = `遵循白模参考视频中的机位运动（${moveDesc}，约 ${shot.durationSec.toFixed(1)}s）与空间位置关系`;
     if (sequence && spec.shots.length > 1) {
         let cursor = 0;
         const beats = spec.shots.map((s) => {

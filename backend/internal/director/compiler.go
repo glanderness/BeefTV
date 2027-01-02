@@ -142,6 +142,11 @@ func cloneSpecSlices(raw DirectorStageSpec) DirectorStageSpec {
 				mv := *c.MoveTo
 				c.MoveTo = &mv
 			}
+			if len(c.Waypoints) > 0 {
+				wps := make([]CastMove, len(c.Waypoints))
+				copy(wps, c.Waypoints)
+				c.Waypoints = wps
+			}
 			spec.Cast[i] = c
 		}
 	}
@@ -155,6 +160,11 @@ func cloneSpecSlices(raw DirectorStageSpec) DirectorStageSpec {
 			if sh.CameraOverride != nil {
 				ov := *sh.CameraOverride
 				sh.CameraOverride = &ov
+			}
+			if len(sh.CameraKeyframes) > 0 {
+				kfs := make([]CameraKeyframe, len(sh.CameraKeyframes))
+				copy(kfs, sh.CameraKeyframes)
+				sh.CameraKeyframes = kfs
 			}
 			if sh.Exported != nil {
 				ex := *sh.Exported
@@ -260,6 +270,9 @@ func separateOverlappingCast(cast []CastMember) []CompiledAdjustment {
 		moved := false
 		for i := 0; i < len(cast); i++ {
 			for j := i + 1; j < len(cast); j++ {
+				if math.Abs(cast[j].Position[1]-cast[i].Position[1]) >= 1.2 {
+					continue
+				}
 				dx := cast[j].Position[0] - cast[i].Position[0]
 				dz := cast[j].Position[2] - cast[i].Position[2]
 				dist := math.Hypot(dx, dz)
@@ -275,10 +288,8 @@ func separateOverlappingCast(cast []CastMember) []CompiledAdjustment {
 				half := ((MinActorSeparation - dist) + 0.04) / 2.0
 				cast[i].Position[0] = round3(cast[i].Position[0] - nx*half)
 				cast[i].Position[2] = round3(cast[i].Position[2] - nz*half)
-				cast[i].Position[1] = 0
 				cast[j].Position[0] = round3(cast[j].Position[0] + nx*half)
 				cast[j].Position[2] = round3(cast[j].Position[2] + nz*half)
-				cast[j].Position[1] = 0
 				adjustments = append(adjustments, CompiledAdjustment{
 					ActorID: cast[j].ID,
 					Reason:  fmt.Sprintf("自动推开与 %s 重叠的站位（最小间距 %.2fm）", cast[i].Name, MinActorSeparation),
@@ -347,41 +358,65 @@ func focalToFOVDeg(focalMM float64) float64 {
 	return round2(fov)
 }
 
+func actorSegments(actor CastMember) []CastMove {
+	if len(actor.Waypoints) > 0 {
+		return actor.Waypoints
+	}
+	if actor.MoveTo != nil {
+		return []CastMove{*actor.MoveTo}
+	}
+	return nil
+}
+
 func SampleActorAtTime(actor CastMember, timeSec float64) Vec3 {
-	if actor.MoveTo == nil {
+	segments := actorSegments(actor)
+	if len(segments) == 0 {
 		return actor.Position
 	}
-	startSec := actor.MoveTo.StartSec
-	endSec := actor.MoveTo.EndSec
-	if endSec < startSec+0.2 {
-		endSec = startSec + 3.0
+	prevPos := actor.Position
+	for _, seg := range segments {
+		startSec := seg.StartSec
+		endSec := seg.EndSec
+		if endSec <= startSec {
+			endSec = startSec + 3.0
+		} else if endSec < startSec+0.2 {
+			endSec = startSec + 0.2
+		}
+		targetPos := Vec3{seg.Position[0], clampFloat(seg.ElevationM, 0, 20), seg.Position[2]}
+		if timeSec <= startSec {
+			return prevPos
+		}
+		if timeSec < endSec {
+			rawT := (timeSec - startSec) / (endSec - startSec)
+			u := rawT * rawT * (3.0 - 2.0*rawT)
+			if actor.Pose == "run" || strings.EqualFold(seg.Style, "linear") || seg.PeakHeightM > 0 {
+				u = rawT
+			}
+			arcY := 4.0 * rawT * (1.0 - rawT) * clampFloat(seg.PeakHeightM, 0, 10)
+			y := prevPos[1] + (targetPos[1]-prevPos[1])*u + arcY
+			if y < 0 {
+				y = 0
+			}
+			return Vec3{
+				round3(prevPos[0] + (targetPos[0]-prevPos[0])*u),
+				round3(y),
+				round3(prevPos[2] + (targetPos[2]-prevPos[2])*u),
+			}
+		}
+		prevPos = targetPos
 	}
-	if timeSec <= startSec {
-		return actor.Position
-	}
-	if timeSec >= endSec {
-		return Vec3{actor.MoveTo.Position[0], 0, actor.MoveTo.Position[2]}
-	}
-	rawT := (timeSec - startSec) / (endSec - startSec)
-	u := rawT * rawT * (3.0 - 2.0*rawT)
-	if actor.Pose == "run" || (actor.MoveTo != nil && strings.EqualFold(actor.MoveTo.Style, "linear")) {
-		u = rawT
-	}
-	return Vec3{
-		round3(actor.Position[0] + (actor.MoveTo.Position[0]-actor.Position[0])*u),
-		0,
-		round3(actor.Position[2] + (actor.MoveTo.Position[2]-actor.Position[2])*u),
-	}
+	return prevPos
 }
 
 func actorTravelDirXZ(actor CastMember, hasSubject bool) (float64, float64) {
-	if !hasSubject || actor.MoveTo == nil {
+	segments := actorSegments(actor)
+	if !hasSubject || len(segments) == 0 {
 		return 0, -1
 	}
-	dx := actor.MoveTo.Position[0] - actor.Position[0]
-	dz := actor.MoveTo.Position[2] - actor.Position[2]
-	if len := math.Hypot(dx, dz); len >= 0.05 {
-		return dx / len, dz / len
+	dx := segments[0].Position[0] - actor.Position[0]
+	dz := segments[0].Position[2] - actor.Position[2]
+	if l := math.Hypot(dx, dz); l >= 0.05 {
+		return dx / l, dz / l
 	}
 	return 0, -1
 }
@@ -414,12 +449,13 @@ func solveShotCamera(spec DirectorStageSpec, shot DirectorShot, timeOffsetSec fl
 	var groupStartCentroid Vec3
 
 	if useGroupFraming {
-		var sumX, sumZ, sumH float64
+		var sumX, sumY, sumZ, sumH float64
 		minX, maxX := math.Inf(1), math.Inf(-1)
 		minZ, maxZ := math.Inf(1), math.Inf(-1)
 		for _, a := range spec.Cast {
 			p := SampleActorAtTime(a, timeOffsetSec)
 			sumX += p[0]
+			sumY += p[1]
 			sumZ += p[2]
 			sumH += ActorHeightForPreset(a.BodyPreset)
 			if p[0] < minX {
@@ -435,17 +471,17 @@ func solveShotCamera(spec DirectorStageSpec, shot DirectorShot, timeOffsetSec fl
 				maxZ = p[2]
 			}
 		}
-		cx, cz := sumX/float64(len(spec.Cast)), sumZ/float64(len(spec.Cast))
-		groupStartCentroid = Vec3{round3(cx), 0, round3(cz)}
+		cx, cy, cz := sumX/float64(len(spec.Cast)), sumY/float64(len(spec.Cast)), sumZ/float64(len(spec.Cast))
+		groupStartCentroid = Vec3{round3(cx), round3(cy), round3(cz)}
 		// If caller explicitly targeted a prop (e.g. center tea table), honor its XZ anchor.
 		for _, prop := range spec.Props {
 			if strings.EqualFold(prop.ID, requestedID) {
-				cx, cz = prop.Position[0], prop.Position[2]
+				cx, cy, cz = prop.Position[0], prop.Position[1], prop.Position[2]
 				groupCenteredOnProp = true
 				break
 			}
 		}
-		subjStartPos = Vec3{round3(cx), 0, round3(cz)}
+		subjStartPos = Vec3{round3(cx), round3(cy), round3(cz)}
 		subjectHeight = sumH / float64(len(spec.Cast))
 		baseTarget = targetForShotSize(subjStartPos, subjectHeight, shot.ShotSize)
 		// Default group view faces from +Z toward the cast line so DA3 metric stages remain centered,
@@ -497,28 +533,71 @@ func solveShotCamera(spec DirectorStageSpec, shot DirectorShot, timeOffsetSec fl
 	}
 	frameCount := int(math.Max(2, math.Round(shot.DurationSec*float64(fps))))
 	samples := make([]CameraSample, frameCount)
+	if len(shot.CameraKeyframes) >= 2 {
+		for i := 0; i < frameCount; i++ {
+			tNorm := float64(i) / float64(frameCount-1)
+			tSec := round3(tNorm * shot.DurationSec)
+			s := sampleCameraKeyframes(shot.CameraKeyframes, tSec, fov)
+			if follow {
+				var dx, dy, dz float64
+				if useGroupFraming {
+					var sx, sy, sz float64
+					for _, a := range spec.Cast {
+						p := SampleActorAtTime(a, timeOffsetSec+tNorm*shot.DurationSec)
+						sx += p[0]
+						sy += p[1]
+						sz += p[2]
+					}
+					n := float64(len(spec.Cast))
+					dx = sx/n - groupStartCentroid[0]
+					dy = sy/n - groupStartCentroid[1]
+					dz = sz/n - groupStartCentroid[2]
+				} else {
+					cur := SampleActorAtTime(subject, timeOffsetSec+tNorm*shot.DurationSec)
+					dx, dy, dz = cur[0]-subjStartPos[0], cur[1]-subjStartPos[1], cur[2]-subjStartPos[2]
+				}
+				s.Position = Vec3{round3(s.Position[0] + dx), round3(math.Max(0.15, s.Position[1]+dy)), round3(s.Position[2] + dz)}
+				s.Target = Vec3{round3(s.Target[0] + dx), round3(s.Target[1] + dy), round3(s.Target[2] + dz)}
+			}
+			samples[i] = s
+		}
+		return CompiledShot{
+			ShotID:      shot.ID,
+			Name:        shot.Name,
+			DurationSec: shot.DurationSec,
+			FPS:         fps,
+			FOVDeg:      samples[0].FOVDeg,
+			StartCam:    samples[0],
+			MidCam:      samples[len(samples)/2],
+			EndCam:      samples[len(samples)-1],
+			Samples:     samples,
+		}
+	}
 	for i := 0; i < frameCount; i++ {
 		tNorm := float64(i) / float64(frameCount-1)
 		tSec := round3(tNorm * shot.DurationSec)
 		pos := basePos
 		tgt := baseTarget
 		if follow {
-			var dx, dz float64
+			var dx, dy, dz float64
 			if useGroupFraming {
-				var sx, sz float64
+				var sx, sy, sz float64
 				for _, a := range spec.Cast {
 					p := SampleActorAtTime(a, timeOffsetSec+tNorm*shot.DurationSec)
 					sx += p[0]
+					sy += p[1]
 					sz += p[2]
 				}
-				dx = sx/float64(len(spec.Cast)) - groupStartCentroid[0]
-				dz = sz/float64(len(spec.Cast)) - groupStartCentroid[2]
+				n := float64(len(spec.Cast))
+				dx = sx/n - groupStartCentroid[0]
+				dy = sy/n - groupStartCentroid[1]
+				dz = sz/n - groupStartCentroid[2]
 			} else {
 				cur := SampleActorAtTime(subject, timeOffsetSec+tNorm*shot.DurationSec)
-				dx, dz = cur[0]-subjStartPos[0], cur[2]-subjStartPos[2]
+				dx, dy, dz = cur[0]-subjStartPos[0], cur[1]-subjStartPos[1], cur[2]-subjStartPos[2]
 			}
-			pos = Vec3{basePos[0] + dx, basePos[1], basePos[2] + dz}
-			tgt = Vec3{baseTarget[0] + dx, baseTarget[1], baseTarget[2] + dz}
+			pos = Vec3{basePos[0] + dx, math.Max(0.15, basePos[1]+dy), basePos[2] + dz}
+			tgt = Vec3{baseTarget[0] + dx, baseTarget[1] + dy, baseTarget[2] + dz}
 		}
 		samples[i] = sampleMove(shot.CameraMove, pos, tgt, fov, baseRoll, tNorm, tSec)
 	}
@@ -730,84 +809,6 @@ func positionForAngle(
 		round3(target[2] + dirZ*horiz),
 	}
 	return pos, target, roll
-}
-
-func sampleMove(move string, basePos, baseTarget Vec3, baseFOV, roll, tNorm, tSec float64) CameraSample {
-	ease := tNorm * tNorm * (3.0 - 2.0*tNorm)
-	dx := basePos[0] - baseTarget[0]
-	dy := basePos[1] - baseTarget[1]
-	dz := basePos[2] - baseTarget[2]
-	dist := math.Sqrt(dx*dx + dy*dy + dz*dz)
-	if dist < 0.2 {
-		dist = 0.2
-	}
-	ux, uy, uz := dx/dist, dy/dist, dz/dist
-	// Camera right vector on XZ plane.
-	rx, rz := uz, -ux
-	rLen := math.Hypot(rx, rz)
-	if rLen > 1e-4 {
-		rx /= rLen
-		rz /= rLen
-	} else {
-		rx, rz = 1, 0
-	}
-
-	pos := basePos
-	target := baseTarget
-	fov := baseFOV
-
-	switch move {
-	case "dolly_in":
-		shift := dist * 0.36 * ease
-		pos = Vec3{basePos[0] - ux*shift, math.Max(0.35, basePos[1]-uy*shift), basePos[2] - uz*shift}
-	case "dolly_out":
-		shift := dist * 0.42 * ease
-		pos = Vec3{basePos[0] + ux*shift, basePos[1] + uy*shift, basePos[2] + uz*shift}
-	case "push_to_closeup":
-		shift := dist * 0.55 * ease
-		pos = Vec3{basePos[0] - ux*shift, math.Max(0.4, basePos[1]-uy*shift+0.12*ease), basePos[2] - uz*shift}
-	case "truck_left":
-		lat := math.Max(1.0, dist*0.45) * (ease - 0.5)
-		pos = Vec3{basePos[0] - rx*lat, basePos[1], basePos[2] - rz*lat}
-		target = Vec3{baseTarget[0] - rx*lat*0.35, baseTarget[1], baseTarget[2] - rz*lat*0.35}
-	case "truck_right":
-		lat := math.Max(1.0, dist*0.45) * (ease - 0.5)
-		pos = Vec3{basePos[0] + rx*lat, basePos[1], basePos[2] + rz*lat}
-		target = Vec3{baseTarget[0] + rx*lat*0.35, baseTarget[1], baseTarget[2] + rz*lat*0.35}
-	case "orbit_left", "orbit_right", "orbit_180":
-		sweepDeg := 45.0
-		if move == "orbit_left" {
-			sweepDeg = -45.0
-		} else if move == "orbit_180" {
-			sweepDeg = 180.0
-		}
-		theta := (sweepDeg * ease) * math.Pi / 180.0
-		cosT, sinT := math.Cos(theta), math.Sin(theta)
-		pos = Vec3{
-			baseTarget[0] + dx*cosT - dz*sinT,
-			basePos[1],
-			baseTarget[2] + dx*sinT + dz*cosT,
-		}
-	case "crane_up":
-		pos = Vec3{basePos[0] + ux*0.35*ease, basePos[1] + 1.35*ease, basePos[2] + uz*0.35*ease}
-	case "crane_down":
-		pos = Vec3{basePos[0] - ux*0.25*ease, math.Max(0.45, basePos[1]+0.9*(1.0-ease)-0.3*ease), basePos[2] - uz*0.25*ease}
-	case "handheld":
-		wobbleX := math.Sin(tSec*3.1) * 0.04
-		wobbleY := math.Cos(tSec*4.3) * 0.03
-		pos = Vec3{basePos[0] + wobbleX, math.Max(0.35, basePos[1]+wobbleY), basePos[2]}
-		target = Vec3{baseTarget[0] + wobbleX*0.3, baseTarget[1] + wobbleY*0.3, baseTarget[2]}
-	}
-
-	pos = Vec3{round3(pos[0]), round3(pos[1]), round3(pos[2])}
-	target = Vec3{round3(target[0]), round3(target[1]), round3(target[2])}
-	return CameraSample{
-		TimeSec:  tSec,
-		Position: pos,
-		Target:   target,
-		FOVDeg:   round2(fov),
-		RollDeg:  round2(roll),
-	}
 }
 
 func inspectCompiledFraming(spec DirectorStageSpec, activeShot DirectorShot, cast []CompiledCastMember, shot CompiledShot) []CompiledWarning {

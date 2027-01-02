@@ -87,6 +87,36 @@ export function CameraMoveGlyph({ moveId, className = "size-3.5 shrink-0" }: { m
                     <path d="M14.2 8.2L16.3 10.3l1.7-2.4" />
                 </svg>
             );
+        case "orbit_360":
+            return (
+                <svg {...common}>
+                    <circle cx="10" cy="10" r="1.8" />
+                    <path d="M16.2 10a6.2 6.2 0 1 1-1.8-4.4" />
+                    <path d="M14.5 3.3v2.5H12" />
+                </svg>
+            );
+        case "dolly_zoom":
+            return (
+                <svg {...common}>
+                    <rect x="7" y="7" width="6" height="6" rx="1" />
+                    <path d="M3.5 10H6M14 10h2.5" />
+                    <path d="M4.8 8.3L3.2 10l1.6 1.7M15.2 8.3L16.8 10l-1.6 1.7" />
+                </svg>
+            );
+        case "whip_pan":
+            return (
+                <svg {...common}>
+                    <path d="M3 7h7M4.5 10h11M6 13h6" />
+                    <path d="M13.5 7.8L16.2 10l-2.7 2.2" />
+                </svg>
+            );
+        case "fpv_dive":
+            return (
+                <svg {...common}>
+                    <path d="M4 4.5C9.5 5 11.5 11.5 16 14.5" />
+                    <path d="M13.3 15.2l3-.5-.6-3" />
+                </svg>
+            );
         case "crane_up":
             return (
                 <svg {...common}>
