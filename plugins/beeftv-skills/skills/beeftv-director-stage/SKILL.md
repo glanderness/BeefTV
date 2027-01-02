@@ -9,17 +9,20 @@ BeefTV 3D 导演片场 V2 采用「AI 先搭好，用户随时微调或确认」
 
 ## 一、四类白模能力按需选用（不强绑单一路径）
 
-1. **轻量化本地 3D 白模片场（默认首选，零额外推理费用、秒级出片）**
-   - 适合绝大多数运镜规划、多角色走位、正反打/环绕/追逐/多镜切镜预演。
-   - **默认 `actorStyle: "capsule"`（中性浅灰头球 + 分色胶囊）**：实测在追逐、环绕、双人对白、赛博街景、天台对峙等各类场景都最稳——用最干净的几何体积锁定站位、比例与景深，把真实的摆臂、微表情、衣料和打斗物理完全交给旗舰视频模型自由发挥，避免僵硬肢体污染成片，且中性浅灰头球在近景中不易被画成彩色面具。
+1. **轻量化本地 3D 白模片场（默认首选，¥0 推理费、秒级出片，覆盖 ~80–85% 场景）**
+   - 适合绝大多数精确运镜规划（18 种运镜预设含 `orbit_360`、`dolly_zoom` 希区柯克变焦、`whip_pan` 甩镜、`fpv_dive` 俯冲穿越，外加自定义多段关键帧 `cameraKeyframes` 自由组合复合曲线）、多角色走位（支持多段轨迹 `waypoints`、平台高度 `elevationM` 与抛物线腾空弧线 `peakHeightM`）、自定义 `.glb` 重点道具锁定与多镜连贯切镜。
+   - **默认 `actorStyle: "capsule"`（中性浅灰头球 + 分色胶囊）**：实测配合高阶运镜与腾空弧线 `peakHeightM` 后，在俯冲、360° 环绕腾空飞踢、甩镜、希区柯克变焦、双人对白与追逐等各类场景均与云端 WAND Previs 处于同一水准，且零额外费用、6 秒出片可无限次免费微调，中性浅灰头球在近景也不易被画成彩色面具。
    - **可选 `actorStyle: "mannequin"`（写实人形）**：仅当镜头确实需要明确交代手臂朝向、持物姿势或特定轮廓时按需切换。
    - 内置 7 套开箱片场模板：`empty_studio`（摄影棚）、`living_room`（客厅）、`street_alley`（街头巷口）、`city_crosswalk`（都市十字路口）、`cafe_interior`（咖啡馆）、`corridor`（长廊）、`rooftop_plaza`（天台）。
 2. **单图 3D 空间重建（实景锚定）**
    - 当画布已有实景参考图时，调 `director.stage.create` 传入 `sourceImageNodeId`，**默认走 BeefTV 云端 3D 重建（`engine: "cloud"`，当前免额外扣费）**，生成带真实米制尺度与相机视场的 3D 空间；桌面端离线或需纯本机处理时可切换 `engine: "local"`（本机深度估算）。
    - **必须用纯空镜原图**：传给单图 3D 重建的 `sourceImageNodeId` **必须是不含人物、少近景大遮挡的纯空镜场景图**——所有角色一律放进 3D 片场 `cast` 里调度；若手里原图带路人或近景杂物，先用改图/去人功能出张空镜再重建，避免把路人重影或近景残片带进 3D 空间。
    - **预览看实景、导出给模型看纯白模**：在 3D 工作台视口和 `director.stage.inspect` 里能看到去噪后的实景 3D 空间（方便对齐站位），而 `director.export.pack`（或点「导出到画布」）导出给下游视频模型的首帧与 3D 白模视频**默认输出纯净哑光灰白模**（不含易撕裂的单图深度贴图，只保留真实相机视角、角色站位与 3D 道具）——**导出后画布上的首帧图与白模视频呈纯灰白属正常设计，不是场景丢失**；真实环境光影由原空镜图与精修首帧干净接管，彻底杜绝 3D 残片渗入成片。
-3. **云端动态白模预演（`wand-vega-previs-1.0-flash` / `pro` / `lite`，腾讯云 WAND-Vega-Previs 1.0）**
-   - 当镜头涉及非人形生物、复杂武打腾空、载具特技或用户希望直接由云端模型根据剧本与参考图生成整段多镜三维调度预演时，可直接在画布视频节点或工作台顶栏 **「导出到画布」** 浮层底部展开 **「云端 AI 动态预演」** 创建草稿（与顶部的「¥0 免费白模导出」清晰分区，避免与单件 3D 道具混淆）。
+3. **云端动态白模预演（`wand-vega-previs-1.0-flash` / `pro` / `lite`，腾讯云 WAND-Vega-Previs 1.0，专项进阶路由）**
+   - **本地 3D vs 云端 WAND Previs vs 视频模型明确分工**：
+     - **留在本地 3D（默认 ¥0 / ~6 秒）**：需要精确数学运镜（`fpv_dive`、`orbit_360`、`dolly_zoom`、`whip_pan` 或自定义 `cameraKeyframes`）、1–3 人走位/高低台站位（`elevationM`）/腾空跃起弧线（`peakHeightM`）/多段路径（`waypoints`）、精确自定义 `.glb` 道具位置，或需要快速免费反复试镜时——实测升级后的本地 3D 配合 `HappyWan` / `Seedance 2.5` 即可稳定驱动腾空飞踢、360° 环绕与严格希区柯克变焦，无需为常规高阶运镜多花云端预演费和 4 分钟等待。
+     - **路由到云端 WAND Previs（¥1–¥15 / 约 3–5 分钟）**：当镜头涉及**非人形生物/巨兽/机甲**、**载具漂移翻车特技**、**4 人以上多人混战穿插/复杂翻滚摔投**、需要 AI 从文字自动搭出整套复杂建筑白模环境与运镜脚本，或用户需要导出可编辑 `.blend` 工程进 Blender 精修时，直接在画布视频节点或工作台顶栏 **「导出到画布」** 浮层底部展开 **「云端 AI 动态预演」** 创建草稿。
+     - **交给旗舰视频模型自由发挥（不在白模层过度建模）**：微表情、近身短打拆招手部细节、衣料/雨水/火焰/尘土物理、受击顿挫与背景路人/车流氛围。
    - **三档选型与产物差异**：`flash`（标准性价比）与 `pro`（复杂多镜高精度调度）均产出 **720p MP4 + `brief.md` 空间说明书 + 可编辑 `.blend` 工程**；`lite`（轻量省积分）**仅产出 MP4 + `brief.md`（无 `.blend`）**。输出固定 720p、最长 60 秒——**请在 `prompt` 里直接写清每段时长与节拍，不要传 `options.duration` 或 `options.resolution`**。
    - **提示词原则（对齐官方《WAND 白模视频调用指南》）**：白模阶段只负责锁定空间几何、角色站位、前后遮挡、起止移动路线与机位切换，**聚焦空间描述与分段时间戳，不要堆砌材质、光影与服装颜色细节**；最多可传 30 张参考图（`role: "reference"`）。
    - **多轮迭代编辑与边界**：首轮完成后可传 `options.previous_task_id`（必须显式传 `options.aspect_ratio`，不会自动继承；与首轮 `options.blender_url` 互斥）定向微调机位与节奏，不必整段重跑。注：腾讯云的“视频转白模”（`reconstruct`）接口目前尚未接入 BeefTV。
@@ -36,8 +39,8 @@ BeefTV 3D 导演片场 V2 采用「AI 先搭好，用户随时微调或确认」
 
 1. **`director.stage.create`**：新建或原地更新片场节点（选模板或绑参考图重建，支持 `actorStyle: "capsule" | "mannequin"` 与 `engine: "cloud" | "local"`）。
 2. **`director.prop.generate_3d`**：可选调用云端 3D 模型（`hy-3d-3.6-flash` / `hy-3d-3.6` / `doubao-seed3d-3.0`）生成 `.glb` 道具并自动归一化落地挂载到 `props`。
-3. **`director.cast.block`**：增删改角色（`add_actor` / `update_actor` / `remove_actor`）和道具（`add_prop` / `remove_prop`），通过 `slot` 填语义站位槽（`center` / `left` / `right` / `foreground` / `left_foreground` / `right_foreground` / `background` / `left_background` / `right_background` / `over_shoulder_left` / `over_shoulder_right` / `left_of:<actorId>` / `right_of:<actorId>` / `beside:<actorId>` / `behind:<actorId>` / `opposite:<actorId>`）或用 `position` 填精确 `[x, y, z]` 米制坐标；用 `facing` 设朝向（`camera` / `left` / `right` / `actor:<actorId>`，对峙戏建议双方互设 `facing: "actor:<对方ID>"`），并支持绑定画布角色卡（`characterNodeId`）与移动轨迹（`moveTo`）。系统会自动贴地并拉开距离小于 0.65m 的重叠角色。
-4. **`director.camera.direct`**：规划单镜或多镜序列（`shotId` 如 `shot-1`、`shot-2`、`shot-3`），支持景别、角度（`eye_level` / `low_angle` / `high_angle` / `over_shoulder` / `bird_eye` / `rear_chase` / `low_side_track` / `dutch`）、焦距（`focalLengthMm`）、`subjectId`（**多人/双人同框请留空或传 `""` 即可自动居中框住全部角色**；若场上还有背景配角只想居中拍某件中心道具或两位主角中间，可传居中道具 `propId`；设 `followSubject: true` 时多人留空会自动跟随群体中点平移，锁定静态道具则保持固定不跟跑；`rear_chase` / `low_side_track` 追拍会自动锚定领跑主角）与运镜轨迹（`static` / `dolly_in` / `dolly_out` / `push_to_closeup` / `truck_*` / `orbit_*` / `orbit_180` / `crane_*` / `rear_chase` / `low_side_track` / `handheld`）。
+3. **`director.cast.block`**：增删改角色（`add_actor` / `update_actor` / `remove_actor`）和道具（`add_prop` / `remove_prop`），通过 `slot` 填语义站位槽（`center` / `left` / `right` / `foreground` / `left_foreground` / `right_foreground` / `background` / `left_background` / `right_background` / `over_shoulder_left` / `over_shoulder_right` / `left_of:<actorId>` / `right_of:<actorId>` / `beside:<actorId>` / `behind:<actorId>` / `opposite:<actorId>`）或用 `position` 填精确 `[x, y, z]` 米制坐标；支持用 `elevationM` 设置阳台/高台站立高度（默认 `0` 自动贴地，垂直落差 `≥1.2m` 不触发水平推开），用 `facing` 设朝向（`camera` / `left` / `right` / `actor:<actorId>`，对峙戏建议双方互设 `facing: "actor:<对方ID>"`），绑定画布角色卡（`characterNodeId`），并用 `moveTo` 或多段 `waypoints`（每段可选 `peakHeightM` 抛物线腾空弧高与落点 `elevationM`）编排整幕连续位移与跳跃轨迹。同高度重叠小于 0.65m 时系统自动安全拉开。
+4. **`director.camera.direct`**：规划单镜或多镜序列（`shotId` 如 `shot-1`、`shot-2`、`shot-3`），支持景别、角度（`eye_level` / `low_angle` / `high_angle` / `over_shoulder` / `bird_eye` / `rear_chase` / `low_side_track` / `dutch`）、焦距（`focalLengthMm`）、`subjectId`（**多人/双人同框请留空或传 `""` 即可自动居中框住全部角色**；若场上还有背景配角只想居中拍某件中心道具或两位主角中间，可传居中道具 `propId`；设 `followSubject: true` 时多人留空会自动跟随群体中点平移，锁定静态道具则保持固定不跟跑；`rear_chase` / `low_side_track` 追拍会自动锚定领跑主角）、18 种运镜预设（`static` / `dolly_in` / `dolly_out` / `push_to_closeup` / `truck_*` / `orbit_left` / `orbit_right` / `orbit_180` / `orbit_360` / `crane_*` / `rear_chase` / `low_side_track` / `handheld` / `dolly_zoom` 希区柯克变焦 / `whip_pan` 甩镜切入 / `fpv_dive` 俯冲穿越），以及自定义多段关键帧轨迹 `cameraKeyframes`（数组元素 `{ timeSec, position, target, fovDeg?, rollDeg?, easing?: "linear"|"ease_in_out"|"ease_in"|"ease_out"|"snap" }`，用于把多段复合运镜焊进同一镜头）。
 5. **`director.stage.inspect`（只读）**：无窗口时返回内置矢量俯视走位图，有打开工作台时返回 4 宫格 WebGL 真实视口接触图，同时返回提示词预览、间距调整记录与 `foreground_occlusion` 遮挡提醒。
 6. **`director.export.pack`**（参数：`canvasId`、`nodeId`、`expectedRevision`，可选 `shotId` / `sequence: true`）：导出本身免费（不自动扣费）。当桌面端或网页端画布窗口处于打开状态时，会导出纯净（自动隐藏地面网格与脚底箭头）的 **`首帧图`**、**`尾帧图`** 与 **`3D 白模`**（30fps MP4 运镜参考视频；传 `shotId: "all", sequence: true` 可连贯导出当前片场的全部镜头，单次最长 45s，直接匹配 `HappyWan` 2–45s 连续出片；超过 45s 需要分两段如 `30s + 30s` 时，建第 2 个片场节点或分批规划各段镜头再分别导出），并默认在画布上形成 **框外 1 个导演台 + 框内 5 个节点**（共 6 个，已有角色/场景参考图留在框外）的展开态分组框（标题取镜头名或 `<片场名>（N 镜连贯）`；单镜多镜头分别导出时节点名自动带 ` · 镜N` 后缀防重名）：
    - **排布与自动连线**：导演台在框外左侧 → 框内第 1 列从上到下竖排 `首帧图`、`尾帧图`、`3D 白模` → 第 2 列 `精修首帧` → 第 3 列下移的 `电影成片`（避开跨列连线穿过中间节点）。导出时已自动连好线并写入 `@[node:id]`（`尾帧图` 只连自导演台供检查，绝不写入 `videoEndFrameNodeId`）。

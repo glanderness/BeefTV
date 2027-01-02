@@ -13,37 +13,65 @@ import (
 	"infinite-canvas/backend/internal/model"
 )
 
+type castMoveInput struct {
+	Slot        string         `json:"slot"`
+	Position    *director.Vec3 `json:"position"`
+	StartSec    float64        `json:"startSec"`
+	EndSec      float64        `json:"endSec"`
+	Style       string         `json:"style"`
+	PeakHeightM float64        `json:"peakHeightM"`
+	ElevationM  float64        `json:"elevationM"`
+}
+
+func resolveCastMoveInput(in castMoveInput, fallbackPos director.Vec3, cast []director.CastMember) (director.CastMove, error) {
+	mPos := fallbackPos
+	if in.Position != nil {
+		mPos = *in.Position
+	} else if strings.TrimSpace(in.Slot) != "" {
+		slotPos, ok := director.ResolvePlacementSlot(in.Slot, cast)
+		if !ok {
+			return director.CastMove{}, InvalidArg("invalid_slot", "未知目标移动站位槽: "+in.Slot)
+		}
+		mPos = slotPos
+	}
+	mPos[1] = in.ElevationM
+	return director.CastMove{
+		Position:    mPos,
+		StartSec:    in.StartSec,
+		EndSec:      in.EndSec,
+		Style:       in.Style,
+		PeakHeightM: in.PeakHeightM,
+		ElevationM:  in.ElevationM,
+	}, nil
+}
+
 func opDirectorCastBlock(ctx *Context, params json.RawMessage) (any, error) {
 	var args struct {
 		CanvasID         string `json:"canvasId"`
 		NodeID           string `json:"nodeId"`
 		ExpectedRevision int64  `json:"expectedRevision"`
 		Actions          []struct {
-			Op              string         `json:"op"`
-			ActorID         string         `json:"actorId"`
-			Name            string         `json:"name"`
-			CharacterNodeID string         `json:"characterNodeId"`
-			ColorTag        string         `json:"colorTag"`
-			BodyPreset      string         `json:"bodyPreset"`
-			Pose            string         `json:"pose"`
-			Slot            string         `json:"slot"`
-			Position        *director.Vec3 `json:"position"`
-			Facing          string         `json:"facing"`
-			MoveTo          *struct {
-				Slot     string         `json:"slot"`
-				Position *director.Vec3 `json:"position"`
-				StartSec float64        `json:"startSec"`
-				EndSec   float64        `json:"endSec"`
-				Style    string         `json:"style"`
-			} `json:"moveTo"`
-			PropID        string         `json:"propId"`
-			Preset        string         `json:"preset"`
-			Shape         string         `json:"shape"`
-			Color         string         `json:"color"`
-			Scale         *director.Vec3 `json:"scale"`
-			GLBResourceID string         `json:"glbResourceId"`
-			ClearProps    bool           `json:"clearProps"`
-			RotationY     float64        `json:"rotationY"`
+			Op              string          `json:"op"`
+			ActorID         string          `json:"actorId"`
+			Name            string          `json:"name"`
+			CharacterNodeID string          `json:"characterNodeId"`
+			ColorTag        string          `json:"colorTag"`
+			BodyPreset      string          `json:"bodyPreset"`
+			Pose            string          `json:"pose"`
+			Slot            string          `json:"slot"`
+			Position        *director.Vec3  `json:"position"`
+			ElevationM      *float64        `json:"elevationM"`
+			Facing          string          `json:"facing"`
+			MoveTo          *castMoveInput  `json:"moveTo"`
+			Waypoints       []castMoveInput `json:"waypoints"`
+			PropID          string          `json:"propId"`
+			Preset          string          `json:"preset"`
+			Shape           string          `json:"shape"`
+			Color           string          `json:"color"`
+			Scale           *director.Vec3  `json:"scale"`
+			GLBResourceID   string          `json:"glbResourceId"`
+			ClearProps      bool            `json:"clearProps"`
+			RotationY       float64         `json:"rotationY"`
 		} `json:"actions"`
 	}
 	if err := decodeParams(params, &args); err != nil {
@@ -85,7 +113,11 @@ func opDirectorCastBlock(ctx *Context, params json.RawMessage) (any, error) {
 				}
 				pos = slotPos
 			}
-			pos[1] = 0
+			elev := 0.0
+			if act.ElevationM != nil {
+				elev = *act.ElevationM
+			}
+			pos[1] = elev
 			colorTag := strings.TrimSpace(act.ColorTag)
 			if colorTag == "" {
 				colorTag = director.ValidColorTags[len(spec.Cast)%len(director.ValidColorTags)]
@@ -97,24 +129,29 @@ func opDirectorCastBlock(ctx *Context, params json.RawMessage) (any, error) {
 				ColorTag:        colorTag,
 				BodyPreset:      strings.TrimSpace(act.BodyPreset),
 				Position:        pos,
+				ElevationM:      elev,
 				Facing:          strings.TrimSpace(act.Facing),
 				Pose:            strings.TrimSpace(act.Pose),
 			}
 			if act.MoveTo != nil {
-				mPos := pos
-				if act.MoveTo.Position != nil {
-					mPos = *act.MoveTo.Position
-				} else if strings.TrimSpace(act.MoveTo.Slot) != "" {
-					slotPos, ok := director.ResolvePlacementSlot(act.MoveTo.Slot, spec.Cast)
-					if !ok {
-						return nil, InvalidArg("invalid_slot", "未知目标移动站位槽: "+act.MoveTo.Slot)
+				mv, mvErr := resolveCastMoveInput(*act.MoveTo, pos, spec.Cast)
+				if mvErr != nil {
+					return nil, mvErr
+				}
+				member.MoveTo = &mv
+			}
+			if len(act.Waypoints) > 0 {
+				wps := make([]director.CastMove, 0, len(act.Waypoints))
+				prev := pos
+				for _, wpIn := range act.Waypoints {
+					mv, mvErr := resolveCastMoveInput(wpIn, prev, spec.Cast)
+					if mvErr != nil {
+						return nil, mvErr
 					}
-					mPos = slotPos
+					wps = append(wps, mv)
+					prev = mv.Position
 				}
-				mPos[1] = 0
-				member.MoveTo = &director.CastMove{
-					Position: mPos, StartSec: act.MoveTo.StartSec, EndSec: act.MoveTo.EndSec, Style: act.MoveTo.Style,
-				}
+				member.Waypoints = wps
 			}
 			spec.Cast = append(spec.Cast, member)
 		case "update_actor":
@@ -141,30 +178,39 @@ func opDirectorCastBlock(ctx *Context, params json.RawMessage) (any, error) {
 			if strings.TrimSpace(act.CharacterNodeID) != "" {
 				m.CharacterNodeID = strings.TrimSpace(act.CharacterNodeID)
 			}
+			if act.ElevationM != nil {
+				m.ElevationM = *act.ElevationM
+			}
 			if act.Position != nil {
-				m.Position = director.Vec3{act.Position[0], 0, act.Position[2]}
+				m.Position = director.Vec3{act.Position[0], m.ElevationM, act.Position[2]}
 			} else if strings.TrimSpace(act.Slot) != "" {
 				p, ok := director.ResolvePlacementSlot(act.Slot, spec.Cast)
 				if !ok {
 					return nil, InvalidArg("invalid_slot", "未知站位槽: "+act.Slot)
 				}
-				m.Position = director.Vec3{p[0], 0, p[2]}
+				m.Position = director.Vec3{p[0], m.ElevationM, p[2]}
+			} else if act.ElevationM != nil {
+				m.Position[1] = m.ElevationM
 			}
 			if act.MoveTo != nil {
-				mPos := m.Position
-				if act.MoveTo.Position != nil {
-					mPos = *act.MoveTo.Position
-				} else if strings.TrimSpace(act.MoveTo.Slot) != "" {
-					slotPos, ok := director.ResolvePlacementSlot(act.MoveTo.Slot, spec.Cast)
-					if !ok {
-						return nil, InvalidArg("invalid_slot", "未知目标移动站位槽: "+act.MoveTo.Slot)
+				mv, mvErr := resolveCastMoveInput(*act.MoveTo, m.Position, spec.Cast)
+				if mvErr != nil {
+					return nil, mvErr
+				}
+				m.MoveTo = &mv
+			}
+			if act.Waypoints != nil {
+				wps := make([]director.CastMove, 0, len(act.Waypoints))
+				prev := m.Position
+				for _, wpIn := range act.Waypoints {
+					mv, mvErr := resolveCastMoveInput(wpIn, prev, spec.Cast)
+					if mvErr != nil {
+						return nil, mvErr
 					}
-					mPos = slotPos
+					wps = append(wps, mv)
+					prev = mv.Position
 				}
-				mPos[1] = 0
-				m.MoveTo = &director.CastMove{
-					Position: mPos, StartSec: act.MoveTo.StartSec, EndSec: act.MoveTo.EndSec, Style: act.MoveTo.Style,
-				}
+				m.Waypoints = wps
 			}
 			spec.Cast[idx] = m
 		case "remove_actor":
@@ -248,9 +294,10 @@ func opDirectorCameraDirect(ctx *Context, params json.RawMessage) (any, error) {
 		DurationSec         *float64                 `json:"durationSec"`
 		SubjectID           string                   `json:"subjectId"`
 		OverShoulderActorID string                   `json:"overShoulderActorId"`
-		FollowSubject       *bool                    `json:"followSubject"`
-		CameraOverride      *director.CameraOverride `json:"cameraOverride"`
-		Notes               string                   `json:"notes"`
+		FollowSubject       *bool                     `json:"followSubject"`
+		CameraOverride      *director.CameraOverride  `json:"cameraOverride"`
+		CameraKeyframes     []director.CameraKeyframe `json:"cameraKeyframes"`
+		Notes               string                    `json:"notes"`
 	}
 	if err := decodeParams(params, &args); err != nil {
 		return nil, err
@@ -327,6 +374,9 @@ func opDirectorCameraDirect(ctx *Context, params json.RawMessage) (any, error) {
 	}
 	if args.CameraOverride != nil {
 		shot.CameraOverride = args.CameraOverride
+	}
+	if args.CameraKeyframes != nil {
+		shot.CameraKeyframes = args.CameraKeyframes
 	}
 	if strings.TrimSpace(args.Notes) != "" {
 		shot.Notes = strings.TrimSpace(args.Notes)

@@ -32,7 +32,7 @@ export type MultiCutPresetId = "three_cam_chase" | "ots_shot_reverse" | "overhea
 export const MULTI_CUT_PRESETS: Array<{ id: MultiCutPresetId; label: string; summary: string }> = [
     { id: "three_cam_chase", label: "三机位追逐", summary: "背后追焦 3s → 顶视俯拍 2s → 低角度侧跟 3s" },
     { id: "ots_shot_reverse", label: "过肩正反打", summary: "A 过肩 3s → B 反打 3s → 双人中景 2s" },
-    { id: "overhead_to_closeup", label: "俯拍切近景", summary: "顶视俯览 3s → 平视跟拍 3s → 推至特写 2s" },
+    { id: "overhead_to_closeup", label: "俯拍切近景", summary: "顶视 3s → 平视跟拍 3s → 推至特写 2s" },
 ];
 
 export type Cloud3DPropGenerateRequest = {

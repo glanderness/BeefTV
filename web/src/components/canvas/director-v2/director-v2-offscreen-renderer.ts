@@ -332,7 +332,8 @@ export async function renderDirectorExportAssets(options: {
         const hasMotion = Boolean(
             useSequence ||
             (shotSpec?.cameraMove && shotSpec.cameraMove !== "static") ||
-            compiled.cast.some((c) => Boolean(c.moveTo)),
+            (shotSpec?.cameraKeyframes && shotSpec.cameraKeyframes.length >= 2) ||
+            compiled.cast.some((c) => Boolean(c.moveTo) || Boolean(c.waypoints?.length)),
         );
 
         let endFramePngBase64: string | undefined;

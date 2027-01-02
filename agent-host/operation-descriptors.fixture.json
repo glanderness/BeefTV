@@ -5402,6 +5402,49 @@
           ],
           "type": "string"
         },
+        "cameraKeyframes": {
+          "items": {
+            "properties": {
+              "easing": {
+                "enum": [
+                  "linear",
+                  "ease_in_out",
+                  "ease_in",
+                  "ease_out",
+                  "snap"
+                ],
+                "type": "string"
+              },
+              "fovDeg": {
+                "type": "number"
+              },
+              "position": {
+                "items": {
+                  "type": "number"
+                },
+                "maxItems": 3,
+                "minItems": 3,
+                "type": "array"
+              },
+              "rollDeg": {
+                "type": "number"
+              },
+              "target": {
+                "items": {
+                  "type": "number"
+                },
+                "maxItems": 3,
+                "minItems": 3,
+                "type": "array"
+              },
+              "timeSec": {
+                "type": "number"
+              }
+            },
+            "type": "object"
+          },
+          "type": "array"
+        },
         "cameraMove": {
           "enum": [
             "static",
@@ -5412,12 +5455,16 @@
             "orbit_left",
             "orbit_right",
             "orbit_180",
+            "orbit_360",
             "crane_up",
             "crane_down",
             "handheld",
             "push_to_closeup",
             "rear_chase",
-            "low_side_track"
+            "low_side_track",
+            "dolly_zoom",
+            "whip_pan",
+            "fpv_dive"
           ],
           "type": "string"
         },
@@ -5548,6 +5595,9 @@
                 ],
                 "type": "string"
               },
+              "elevationM": {
+                "type": "number"
+              },
               "facing": {
                 "description": "朝向：camera、left、right 或 actor:\u003cid\u003e",
                 "type": "string"
@@ -5557,7 +5607,13 @@
               },
               "moveTo": {
                 "properties": {
+                  "elevationM": {
+                    "type": "number"
+                  },
                   "endSec": {
+                    "type": "number"
+                  },
+                  "peakHeightM": {
                     "type": "number"
                   },
                   "position": {
@@ -5634,6 +5690,40 @@
               "slot": {
                 "description": "语义站位槽：center、left、right、foreground/front_center、left_foreground/front_left、right_foreground/front_right、background/back_center、left_background/back_left、right_background/back_right、over_shoulder_left、over_shoulder_right、left_of:\u003cid\u003e、right_of:\u003cid\u003e、beside:\u003cid\u003e、behind:\u003cid\u003e、in_front_of:\u003cid\u003e、opposite:\u003cid\u003e",
                 "type": "string"
+              },
+              "waypoints": {
+                "items": {
+                  "properties": {
+                    "elevationM": {
+                      "type": "number"
+                    },
+                    "endSec": {
+                      "type": "number"
+                    },
+                    "peakHeightM": {
+                      "type": "number"
+                    },
+                    "position": {
+                      "items": {
+                        "type": "number"
+                      },
+                      "maxItems": 3,
+                      "minItems": 3,
+                      "type": "array"
+                    },
+                    "slot": {
+                      "type": "string"
+                    },
+                    "startSec": {
+                      "type": "number"
+                    },
+                    "style": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
               }
             },
             "required": [

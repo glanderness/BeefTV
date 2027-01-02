@@ -290,3 +290,111 @@ func TestMultiActorGroupAutoCentering(t *testing.T) {
 		t.Fatalf("expected case-insensitive prop target to stay locked at 0.2, got start=%v end=%v", propCase.ActiveShot.StartCam.Target, propCase.ActiveShot.EndCam.Target)
 	}
 }
+
+func TestAdvancedCameraMovesKeyframesAndActorArcs(t *testing.T) {
+	spec := DefaultStageSpec("高阶运镜与腾空路径测试")
+	spec.Cast = []CastMember{
+		{
+			ID: "a1", Name: "主角", ColorTag: "blue", Position: Vec3{-2, 0, 0}, ElevationM: 0, Pose: "run",
+			Waypoints: []CastMove{
+				{Position: Vec3{0, 0, 0}, StartSec: 0, EndSec: 2, Style: "linear"},
+				{Position: Vec3{2, 0, 0}, StartSec: 2, EndSec: 4, PeakHeightM: 1.5, ElevationM: 0.8},
+			},
+		},
+		{
+			ID: "a2", Name: "楼上观察者", ColorTag: "red", Position: Vec3{-2, 0, 0}, ElevationM: 2.5, Pose: "stand",
+		},
+	}
+	spec.Shots = []DirectorShot{
+		{ID: "dz", Name: "希区柯克变焦", DurationSec: 4, ShotSize: "medium", Angle: "eye_level", SubjectID: "a1", FocalLengthMm: 35, CameraMove: "dolly_zoom"},
+		{ID: "wp", Name: "甩镜", DurationSec: 3, ShotSize: "medium", Angle: "eye_level", SubjectID: "a1", FocalLengthMm: 35, CameraMove: "whip_pan"},
+		{ID: "fpv", Name: "俯冲", DurationSec: 4, ShotSize: "medium", Angle: "eye_level", SubjectID: "a1", FocalLengthMm: 24, CameraMove: "fpv_dive"},
+		{ID: "o360", Name: "360环绕", DurationSec: 4, ShotSize: "full", Angle: "eye_level", SubjectID: "a1", FocalLengthMm: 35, CameraMove: "orbit_360"},
+		{
+			ID: "kf", Name: "多段关键帧", DurationSec: 4, ShotSize: "medium", Angle: "eye_level", SubjectID: "a1", FocalLengthMm: 35, CameraMove: "static",
+			CameraKeyframes: []CameraKeyframe{
+				{TimeSec: 0, Position: Vec3{0, 4, 6}, Target: Vec3{0, 1, 0}, FOVDeg: 60, RollDeg: -10, Easing: "linear"},
+				{TimeSec: 2, Position: Vec3{3, 2, 3}, Target: Vec3{0, 1.2, 0}, FOVDeg: 45, RollDeg: 8, Easing: "snap"},
+				{TimeSec: 4, Position: Vec3{0, 1.3, 1.5}, Target: Vec3{0, 1.4, 0}, FOVDeg: 32, RollDeg: 0, Easing: "ease_out"},
+			},
+		},
+	}
+
+	compiled := Compile(spec, "dz")
+	// Vertically separated actors (y=0 vs y=2.5) must NOT be horizontally pushed apart.
+	if math.Abs(compiled.Cast[0].Position[0]-compiled.Cast[1].Position[0]) > 1e-4 {
+		t.Fatalf("expected vertically separated actors to skip horizontal separation, got %v vs %v", compiled.Cast[0].Position, compiled.Cast[1].Position)
+	}
+	if compiled.Cast[1].Position[1] != 2.5 {
+		t.Fatalf("expected explicit elevationM=2.5 preserved, got %v", compiled.Cast[1].Position[1])
+	}
+
+	// Waypoints + parabolic jump arc peak at t=3s: base Y=0.4 + 4*0.5*0.5*1.5 = 1.9m
+	pMid := SampleActorAtTime(compiled.Spec.Cast[0], 3.0)
+	if math.Abs(pMid[1]-1.9) > 0.05 {
+		t.Fatalf("expected parabolic jump arc y≈1.9 at t=3s, got %v", pMid)
+	}
+	pEnd := SampleActorAtTime(compiled.Spec.Cast[0], 4.5)
+	if math.Abs(pEnd[0]-2.0) > 0.01 || math.Abs(pEnd[1]-0.8) > 0.01 {
+		t.Fatalf("expected landing elevation 0.8 at x=2, got %v", pEnd)
+	}
+
+	// Dolly Zoom optical invariant: dist * tan(fov/2) constant between start and end while FOV narrows.
+	dzStart, dzEnd := compiled.ActiveShot.StartCam, compiled.ActiveShot.EndCam
+	if dzEnd.FOVDeg >= dzStart.FOVDeg {
+		t.Fatalf("expected dolly_zoom to narrow FOV, start=%v end=%v", dzStart.FOVDeg, dzEnd.FOVDeg)
+	}
+	d0 := math.Sqrt(math.Pow(dzStart.Position[0]-dzStart.Target[0], 2) + math.Pow(dzStart.Position[1]-dzStart.Target[1], 2) + math.Pow(dzStart.Position[2]-dzStart.Target[2], 2))
+	d1 := math.Sqrt(math.Pow(dzEnd.Position[0]-dzEnd.Target[0], 2) + math.Pow(dzEnd.Position[1]-dzEnd.Target[1], 2) + math.Pow(dzEnd.Position[2]-dzEnd.Target[2], 2))
+	h0 := d0 * math.Tan(dzStart.FOVDeg*math.Pi/360.0)
+	h1 := d1 * math.Tan(dzEnd.FOVDeg*math.Pi/360.0)
+	if math.Abs(h0-h1)/h0 > 0.03 {
+		t.Fatalf("expected dolly_zoom invariant dist*tan(fov/2) to hold, h0=%.3f h1=%.3f", h0, h1)
+	}
+
+	// Whip pan starts off-axis and snaps to target by end.
+	wp := Compile(spec, "wp").ActiveShot
+	if math.Abs(wp.StartCam.Target[0]-wp.EndCam.Target[0]) < 1.0 {
+		t.Fatalf("expected whip_pan start target significantly offset from end target, start=%v end=%v", wp.StartCam.Target, wp.EndCam.Target)
+	}
+
+	// FPV dive starts higher and farther than it ends.
+	fpv := Compile(spec, "fpv").ActiveShot
+	if fpv.StartCam.Position[1] <= fpv.EndCam.Position[1]+2.0 {
+		t.Fatalf("expected fpv_dive to drop elevation significantly, startY=%v endY=%v", fpv.StartCam.Position[1], fpv.EndCam.Position[1])
+	}
+
+	// Orbit 360 returns to start position after full rotation, passing opposite side at midpoint.
+	o360 := Compile(spec, "o360").ActiveShot
+	if math.Hypot(o360.EndCam.Position[0]-o360.StartCam.Position[0], o360.EndCam.Position[2]-o360.StartCam.Position[2]) > 0.05 {
+		t.Fatalf("expected orbit_360 to return to start XZ, start=%v end=%v", o360.StartCam.Position, o360.EndCam.Position)
+	}
+	if o360.MidCam.Position[2] >= o360.StartCam.Target[2] {
+		t.Fatalf("expected orbit_360 midpoint on opposite Z side, mid=%v target=%v", o360.MidCam.Position, o360.StartCam.Target)
+	}
+
+	// Multi-keyframe custom camera path honors keyframe endpoints, FOV, and roll.
+	kf := Compile(spec, "kf").ActiveShot
+	if kf.StartCam.FOVDeg != 60 || kf.EndCam.FOVDeg != 32 || kf.StartCam.RollDeg != -10 {
+		t.Fatalf("unexpected keyframe endpoints: start=%+v end=%+v", kf.StartCam, kf.EndCam)
+	}
+	kfPrompts := BuildShotPrompts(spec, "kf")
+	if !strings.Contains(kfPrompts.VideoMotionPrompt, "自定义多段关键帧复合运镜") {
+		t.Fatalf("expected keyframe move description in prompt: %s", kfPrompts.VideoMotionPrompt)
+	}
+
+	// Regression: BuildShotPrompts must not mutate caller's unsorted keyframes/waypoints slices, and NaN/Inf must sanitize cleanly.
+	unsorted := DefaultStageSpec("不变量与NaN防护")
+	unsorted.Shots[0].CameraKeyframes = []CameraKeyframe{
+		{TimeSec: 3, Position: Vec3{math.NaN(), math.Inf(1), 2}, Target: Vec3{0, 0, 0}, FOVDeg: math.NaN()},
+		{TimeSec: 0, Position: Vec3{0, 0, 3}, Target: Vec3{0, 0, 0}, FOVDeg: 50},
+	}
+	_ = BuildShotPrompts(unsorted, "shot-1")
+	if unsorted.Shots[0].CameraKeyframes[0].TimeSec != 3 {
+		t.Fatalf("BuildShotPrompts mutated caller CameraKeyframes order in place")
+	}
+	sanitized := Compile(unsorted, "shot-1")
+	if math.IsNaN(sanitized.ActiveShot.EndCam.Position[0]) || math.IsInf(sanitized.ActiveShot.EndCam.Position[1], 0) || sanitized.ActiveShot.EndCam.FOVDeg < 15 {
+		t.Fatalf("NaN/Inf leaked past normalization: %+v", sanitized.ActiveShot.EndCam)
+	}
+}

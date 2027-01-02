@@ -65,9 +65,13 @@ var ValidCameraAngles = []string{
 
 var ValidCameraMoves = []string{
 	"static", "dolly_in", "dolly_out", "truck_left", "truck_right",
-	"orbit_left", "orbit_right", "orbit_180", "crane_up", "crane_down",
-	"handheld", "push_to_closeup", "rear_chase", "low_side_track",
+	"orbit_left", "orbit_right", "orbit_180", "orbit_360",
+	"crane_up", "crane_down", "handheld", "push_to_closeup",
+	"rear_chase", "low_side_track",
+	"dolly_zoom", "whip_pan", "fpv_dive",
 }
+
+var ValidKeyframeEasings = []string{"linear", "ease_in_out", "ease_in", "ease_out", "snap"}
 
 var ValidPropPresets = []string{
 	"table", "chair", "sofa", "doorframe", "pillar", "car", "crate", "counter", "bed", "wall",
@@ -107,22 +111,26 @@ type StageConfig struct {
 }
 
 type CastMove struct {
-	Position Vec3    `json:"position"`
-	StartSec float64 `json:"startSec"`
-	EndSec   float64 `json:"endSec"`
-	Style    string  `json:"style,omitempty"`
+	Position    Vec3    `json:"position"`
+	StartSec    float64 `json:"startSec"`
+	EndSec      float64 `json:"endSec"`
+	Style       string  `json:"style,omitempty"`
+	PeakHeightM float64 `json:"peakHeightM,omitempty"`
+	ElevationM  float64 `json:"elevationM,omitempty"`
 }
 
 type CastMember struct {
-	ID              string    `json:"id"`
-	Name            string    `json:"name"`
-	CharacterNodeID string    `json:"characterNodeId,omitempty"`
-	ColorTag        string    `json:"colorTag"`
-	BodyPreset      string    `json:"bodyPreset,omitempty"`
-	Position        Vec3      `json:"position"`
-	Facing          string    `json:"facing,omitempty"`
-	Pose            string    `json:"pose,omitempty"`
-	MoveTo          *CastMove `json:"moveTo,omitempty"`
+	ID              string     `json:"id"`
+	Name            string     `json:"name"`
+	CharacterNodeID string     `json:"characterNodeId,omitempty"`
+	ColorTag        string     `json:"colorTag"`
+	BodyPreset      string     `json:"bodyPreset,omitempty"`
+	Position        Vec3       `json:"position"`
+	ElevationM      float64    `json:"elevationM,omitempty"`
+	Facing          string     `json:"facing,omitempty"`
+	Pose            string     `json:"pose,omitempty"`
+	MoveTo          *CastMove  `json:"moveTo,omitempty"`
+	Waypoints       []CastMove `json:"waypoints,omitempty"`
 }
 
 type StageProp struct {
@@ -144,6 +152,15 @@ type CameraOverride struct {
 	FOVDeg   float64 `json:"fovDeg,omitempty"`
 }
 
+type CameraKeyframe struct {
+	TimeSec  float64 `json:"timeSec"`
+	Position Vec3    `json:"position"`
+	Target   Vec3    `json:"target"`
+	FOVDeg   float64 `json:"fovDeg,omitempty"`
+	RollDeg  float64 `json:"rollDeg,omitempty"`
+	Easing   string  `json:"easing,omitempty"`
+}
+
 type ShotExportRefs struct {
 	FirstFrameNodeID string `json:"firstFrameNodeId,omitempty"`
 	EndFrameNodeID   string `json:"endFrameNodeId,omitempty"`
@@ -163,10 +180,11 @@ type DirectorShot struct {
 	SubjectID           string          `json:"subjectId,omitempty"`
 	OverShoulderActorID string          `json:"overShoulderActorId,omitempty"`
 	FocalLengthMm       float64         `json:"focalLengthMm,omitempty"`
-	CameraMove          string          `json:"cameraMove"`
-	FollowSubject       bool            `json:"followSubject,omitempty"`
-	CameraOverride      *CameraOverride `json:"cameraOverride,omitempty"`
-	Notes               string          `json:"notes,omitempty"`
+	CameraMove          string           `json:"cameraMove"`
+	FollowSubject       bool             `json:"followSubject,omitempty"`
+	CameraOverride      *CameraOverride  `json:"cameraOverride,omitempty"`
+	CameraKeyframes     []CameraKeyframe `json:"cameraKeyframes,omitempty"`
+	Notes               string           `json:"notes,omitempty"`
 	Exported            *ShotExportRefs `json:"exported,omitempty"`
 }
 
@@ -350,11 +368,20 @@ func (s *DirectorStageSpec) Normalize() {
 		if strings.TrimSpace(m.Facing) == "" {
 			m.Facing = "camera"
 		}
-		m.Position[1] = 0
+		m.ElevationM = clampFloat(m.ElevationM, 0, 20)
+		m.Position[1] = m.ElevationM
 		if m.MoveTo != nil {
-			m.MoveTo.Position[1] = 0
-			if m.MoveTo.EndSec <= m.MoveTo.StartSec {
-				m.MoveTo.EndSec = m.MoveTo.StartSec + 3.0
+			normalizeCastMove(m.MoveTo)
+		}
+		if len(m.Waypoints) > 0 {
+			for j := range m.Waypoints {
+				normalizeCastMove(&m.Waypoints[j])
+			}
+			// Keep waypoints ordered chronologically.
+			for j := 1; j < len(m.Waypoints); j++ {
+				for k := j; k > 0 && m.Waypoints[k].StartSec < m.Waypoints[k-1].StartSec; k-- {
+					m.Waypoints[k], m.Waypoints[k-1] = m.Waypoints[k-1], m.Waypoints[k]
+				}
 			}
 		}
 	}
@@ -399,7 +426,7 @@ func (s *DirectorStageSpec) Normalize() {
 		if strings.TrimSpace(sh.Name) == "" {
 			sh.Name = fmt.Sprintf("镜 %d", i+1)
 		}
-		if sh.DurationSec <= 0 || sh.DurationSec > MaxShotDurationSec {
+		if math.IsNaN(sh.DurationSec) || math.IsInf(sh.DurationSec, 0) || sh.DurationSec <= 0 || sh.DurationSec > MaxShotDurationSec {
 			sh.DurationSec = DefaultDurationSec
 		}
 		if sh.FPS <= 0 {
@@ -408,8 +435,37 @@ func (s *DirectorStageSpec) Normalize() {
 		sh.ShotSize = normalizeEnum(sh.ShotSize, ValidShotSizes, "medium")
 		sh.Angle = normalizeEnum(sh.Angle, ValidCameraAngles, "eye_level")
 		sh.CameraMove = normalizeEnum(sh.CameraMove, ValidCameraMoves, "static")
-		if sh.FocalLengthMm < 14 || sh.FocalLengthMm > 200 {
+		if math.IsNaN(sh.FocalLengthMm) || math.IsInf(sh.FocalLengthMm, 0) || sh.FocalLengthMm < 14 || sh.FocalLengthMm > 200 {
 			sh.FocalLengthMm = DefaultFocalMM
+		}
+		if len(sh.CameraKeyframes) > 0 {
+			defaultFOV := focalToFOVDeg(sh.FocalLengthMm)
+			for j := range sh.CameraKeyframes {
+				kf := &sh.CameraKeyframes[j]
+				kf.TimeSec = clampFloat(kf.TimeSec, 0, sh.DurationSec)
+				kf.Position = Vec3{
+					finiteOr(kf.Position[0], 0),
+					math.Max(0.15, finiteOr(kf.Position[1], 1.5)),
+					finiteOr(kf.Position[2], 0),
+				}
+				kf.Target = Vec3{
+					finiteOr(kf.Target[0], 0),
+					finiteOr(kf.Target[1], 1.0),
+					finiteOr(kf.Target[2], 0),
+				}
+				if math.IsNaN(kf.FOVDeg) || math.IsInf(kf.FOVDeg, 0) || kf.FOVDeg <= 0 {
+					kf.FOVDeg = defaultFOV
+				} else {
+					kf.FOVDeg = clampFloat(kf.FOVDeg, 15, 100)
+				}
+				kf.RollDeg = clampFloat(kf.RollDeg, -45, 45)
+				kf.Easing = normalizeEnum(kf.Easing, ValidKeyframeEasings, "ease_in_out")
+			}
+			for j := 1; j < len(sh.CameraKeyframes); j++ {
+				for k := j; k > 0 && sh.CameraKeyframes[k].TimeSec < sh.CameraKeyframes[k-1].TimeSec; k-- {
+					sh.CameraKeyframes[k], sh.CameraKeyframes[k-1] = sh.CameraKeyframes[k-1], sh.CameraKeyframes[k]
+				}
+			}
 		}
 	}
 	activeFound := false
@@ -450,6 +506,43 @@ func (s *DirectorStageSpec) FindShot(shotID string) *DirectorShot {
 		}
 	}
 	return nil
+}
+
+func finiteOr(v, fallback float64) float64 {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return fallback
+	}
+	return v
+}
+
+func normalizeCastMove(mv *CastMove) {
+	if mv == nil {
+		return
+	}
+	mv.ElevationM = clampFloat(mv.ElevationM, 0, 20)
+	mv.Position = Vec3{finiteOr(mv.Position[0], 0), mv.ElevationM, finiteOr(mv.Position[2], 0)}
+	mv.PeakHeightM = clampFloat(mv.PeakHeightM, 0, 10)
+	if math.IsNaN(mv.StartSec) || math.IsInf(mv.StartSec, 0) || mv.StartSec < 0 {
+		mv.StartSec = 0
+	}
+	if math.IsNaN(mv.EndSec) || math.IsInf(mv.EndSec, 0) || mv.EndSec <= mv.StartSec {
+		mv.EndSec = mv.StartSec + 3.0
+	} else if mv.EndSec < mv.StartSec+0.2 {
+		mv.EndSec = mv.StartSec + 0.2
+	}
+}
+
+func clampFloat(v, minV, maxV float64) float64 {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return minV
+	}
+	if v < minV {
+		return minV
+	}
+	if v > maxV {
+		return maxV
+	}
+	return v
 }
 
 func normalizeEnum(raw string, allowed []string, fallback string) string {
