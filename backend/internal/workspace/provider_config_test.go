@@ -933,6 +933,52 @@ func TestUpdateCatalogInitializesMediaReviewDefaultOnceAndRespectsExplicitClear(
 	}
 }
 
+func TestUpdateCatalogAutoHealsRetiredOfficialMediaReviewModel(t *testing.T) {
+	store, err := NewProviderConfig(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// User previously selected an official model that has since been retired (wand-vega-vl-1.0-flash).
+	if err := store.SaveLocalModelConfig([]byte(`{"mediaReviewModel":"beeftv::wand-vega-vl-1.0-flash","channels":[{"id":"beeftv","models":["wand-vega-vl-1.0-flash","coze-2-2-turbo-261215"]}]}`)); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := store.UpdateCatalog("", func(config map[string]any) (CatalogDefaults, error) {
+		config["channels"] = []any{
+			map[string]any{"id": "beeftv", "models": []any{"coze-2-2-turbo-261215", "qwen3.8-omni-flash"}},
+		}
+		return CatalogDefaults{MediaReviewModel: "beeftv::coze-2-2-turbo-261215"}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	eff, _, err := store.LoadEffectiveModelConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := eff.Config["mediaReviewModel"]; got != "beeftv::coze-2-2-turbo-261215" {
+		t.Fatalf("retired official mediaReviewModel = %#v, want auto-healed beeftv::coze-2-2-turbo-261215", got)
+	}
+
+	// Still-present official model (qwen3.8-omni-flash) must NOT be overwritten.
+	if err := store.SaveLocalModelConfig([]byte(`{"mediaReviewModel":"beeftv::qwen3.8-omni-flash","channels":[{"id":"beeftv","models":["coze-2-2-turbo-261215","qwen3.8-omni-flash"]}]}`)); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := store.UpdateCatalog("", func(config map[string]any) (CatalogDefaults, error) {
+		config["channels"] = []any{
+			map[string]any{"id": "beeftv", "models": []any{"coze-2-2-turbo-261215", "qwen3.8-omni-flash"}},
+		}
+		return CatalogDefaults{MediaReviewModel: "beeftv::coze-2-2-turbo-261215"}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	eff2, _, err := store.LoadEffectiveModelConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := eff2.Config["mediaReviewModel"]; got != "beeftv::qwen3.8-omni-flash" {
+		t.Fatalf("active official selection was overwritten: %#v", got)
+	}
+}
+
 func TestProviderConfigSaveIgnoresNonRedactedWorkflowArraysWithNumericIDs(t *testing.T) {
 	store, err := NewProviderConfig(t.TempDir())
 	if err != nil {

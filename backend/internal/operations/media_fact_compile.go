@@ -27,6 +27,7 @@ type compileFactsOptions struct {
 	PreserveComposition bool
 	ReplacementSubject  string
 	ReplacementSetting  string
+	RewriteMode         string
 }
 
 type mediaCompileFactsArgs struct {
@@ -40,6 +41,7 @@ type mediaCompileFactsArgs struct {
 	PreserveComposition *bool       `json:"preserveComposition,omitempty"`
 	ReplacementSubject  string      `json:"replacementSubject,omitempty"`
 	ReplacementSetting  string      `json:"replacementSetting,omitempty"`
+	RewriteMode         string      `json:"rewriteMode,omitempty"`
 }
 
 type CompiledPromptPart struct {
@@ -73,6 +75,8 @@ type CompileFactsResult struct {
 	FramePrompt    string                  `json:"framePrompt,omitempty"`
 	VideoPrompt    string                  `json:"videoPrompt,omitempty"`
 	StoryboardRows []CompiledStoryboardRow `json:"storyboardRows,omitempty"`
+	RewriteMode    string                  `json:"rewriteMode,omitempty"`
+	RewriteModel   string                  `json:"rewriteModel,omitempty"`
 }
 
 func registerMediaCompileFacts(r *Registry) {
@@ -80,10 +84,10 @@ func registerMediaCompileFacts(r *Registry) {
 		ID:              "media.compile_facts",
 		AssistantCanvas: true,
 		ReadOnly:        true,
-		ReplaySafe:      true,
+		ReplayUnsafe:    true,
 		NoTurnCanvas:    true,
 		Scope:           ScopeCanvas,
-		Summary:         "零复看、免费确定性编译：将已缓存的 MediaFactIR 即时转换为目标视频模型方言（Seedance 2.5/2.0 / HappyWan / Kling 4.5 / Wan 3.0 / MiniMax H3（Ref2VA & I2VA））或分镜表 / 首帧+视频双词 / 风格 DNA",
+		Summary:         "零复看视频编译：将已缓存的 MediaFactIR 转换为目标视频模型方言（带参考视频换角走 0 元规则模板；纯文生/重拍默认按目标模型契约轻量改写并缓存复用，如 MiniMax H3 纯英文 base-en.txt、Kling 4.5 流畅中文散文、Seedance 2.5 导演节拍）或分镜表 / 首帧+视频双词 / 风格 DNA",
 		Params: json.RawMessage(`{
 			"type":"object",
 			"additionalProperties":false,
@@ -97,7 +101,8 @@ func registerMediaCompileFacts(r *Registry) {
 				"separateLocks":{"type":"boolean"},
 				"preserveComposition":{"type":"boolean","description":"为 true 时按同机位重绘生成首帧图提示词；若 outputMode 为空或 video_prompt，会自动升级返回 frame_and_video"},
 				"replacementSubject":{"type":"string"},
-				"replacementSetting":{"type":"string","description":"可选：要替换的新场景或画风；留空时保持原场景或由 replacementSubject 智能识别"}
+				"replacementSetting":{"type":"string","description":"可选：要替换的新场景或画风；留空时保持原场景或由 replacementSubject 智能识别"},
+				"rewriteMode":{"type":"string","enum":["auto","llm","template"],"description":"提示词编译模式：auto（默认，带参考视频换角走 0 元规则模板，纯文生重拍走轻量模型契约改写并缓存）、llm（强制契约改写）、template（强制 0 元规则模板）"}
 			},
 			"required":["factIR"]
 		}`),
@@ -105,7 +110,7 @@ func registerMediaCompileFacts(r *Registry) {
 	})
 }
 
-func runMediaCompileFacts(_ *Context, raw json.RawMessage) (any, error) {
+func runMediaCompileFacts(ctx *Context, raw json.RawMessage) (any, error) {
 	var args mediaCompileFactsArgs
 	if err := decodeParams(raw, &args); err != nil {
 		return nil, err
@@ -113,7 +118,7 @@ func runMediaCompileFacts(_ *Context, raw json.RawMessage) (any, error) {
 	if len(args.FactIR.Shots) == 0 && strings.TrimSpace(args.FactIR.StyleDNA.VisualStyle) == "" {
 		return nil, InvalidArg("invalid_fact_ir", "请提供有效的结构化视频事实 IR")
 	}
-	return compileMediaFactIR(args.FactIR, compileFactsOptions{
+	opts := compileFactsOptions{
 		OutputMode:          args.OutputMode,
 		TargetModel:         args.TargetModel,
 		IncludeNegative:     boolOrDefault(args.IncludeNegative, true),
@@ -122,7 +127,10 @@ func runMediaCompileFacts(_ *Context, raw json.RawMessage) (any, error) {
 		PreserveComposition: boolOrDefault(args.PreserveComposition, false),
 		ReplacementSubject:  args.ReplacementSubject,
 		ReplacementSetting:  args.ReplacementSetting,
-	}), nil
+		RewriteMode:         args.RewriteMode,
+	}
+	compiled := compileMediaFactIR(args.FactIR, opts)
+	return applyFactPromptRewrite(ctx, args.FactIR, opts, compiled), nil
 }
 
 func normalizeFactOutputMode(raw string) string {

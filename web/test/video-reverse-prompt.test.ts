@@ -13,12 +13,15 @@ import {
     buildAnchorDraftNodesFromReversePrompt,
     buildClonePipelineGroupFromReversePrompt,
     buildDownstreamVideoNodesFromReversePrompt,
+    buildReverseCompileCacheKey,
     buildReverseDialectGroups,
     buildReversePromptResultTitle,
     buildReverseTargetModelOptions,
     defaultReverseTargetModel,
     inferTargetDialectFamily,
+    isTemplateOnlyReverseCompile,
     isWorldSwapReplacement,
+    mergeReverseCompileCache,
     splitReplacementTarget,
     targetModelBarSummary,
     targetModelDialectHint,
@@ -796,4 +799,48 @@ test("buildDownstreamVideoNodesFromReversePrompt preserves manual prompt edits a
     const dualBuilt = buildDownstreamVideoNodesFromReversePrompt(dualNode, workspaceConfig, [src15s, dualNode]);
     expect(dualBuilt).not.toBeNull();
     expect(dualBuilt!.nodes[0]!.metadata?.prompt).toBe("纯动态视频提示词");
+});
+
+test("buildReverseCompileCacheKey normalizes target family and mergeReverseCompileCache caps entries", () => {
+    const base = {
+        outputMode: "video_prompt" as const,
+        targetModel: "beeftv::minimax-h3-beeftv",
+        includeNegative: true,
+        includeAudio: true,
+        separateLocks: true,
+        rewriteMode: "auto" as const,
+    };
+    const key1 = buildReverseCompileCacheKey(base);
+    const key2 = buildReverseCompileCacheKey({ ...base, targetModel: "minimax-h3-beeftv" });
+    const key3 = buildReverseCompileCacheKey({ ...base, rewriteMode: "template" });
+    expect(key1).toBe(key2);
+    expect(key1).not.toBe(key3);
+    // preserveComposition auto-upgrades video_prompt -> frame_and_video, so both must share the same cache key.
+    expect(buildReverseCompileCacheKey({ ...base, preserveComposition: true, outputMode: "video_prompt" })).toBe(
+        buildReverseCompileCacheKey({ ...base, preserveComposition: true, outputMode: "frame_and_video" }),
+    );
+    // MiniMax H3 Ref2VA replacement stays template-only (¥0).
+    expect(
+        isTemplateOnlyReverseCompile({
+            outputMode: "video_prompt",
+            targetModel: "beeftv::minimax-h3-beeftv",
+            replacementSubject: "一只戴红围巾的橘猫",
+        }),
+    ).toBe(true);
+    expect(isTemplateOnlyReverseCompile({ outputMode: "video_prompt", targetModel: "beeftv::minimax-h3-beeftv" })).toBe(false);
+
+    let cache: Record<string, any> | undefined;
+    for (let i = 0; i < 20; i++) {
+        cache = mergeReverseCompileCache(cache, `k-${i}`, {
+            outputMode: "video_prompt",
+            targetFamily: "minimax-h3",
+            maxClipSec: 15,
+            partCount: 1,
+            text: `prompt-${i}`,
+            rewriteMode: "llm",
+        });
+    }
+    expect(Object.keys(cache!)).toHaveLength(16);
+    expect(cache!["k-0"]).toBeUndefined();
+    expect(cache!["k-19"]?.text).toBe("prompt-19");
 });

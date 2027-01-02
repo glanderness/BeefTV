@@ -4,6 +4,8 @@ import (
 	"context"
 	"slices"
 	"strings"
+
+	"infinite-canvas/backend/internal/modelcatalog"
 )
 
 // WebDefaultModels stores user-selected official model defaults (beeftv::*).
@@ -65,7 +67,7 @@ func isValidWebMediaReviewModel(m CatalogModel) bool {
 	}
 	capability, protocol := catalogCapabilityAndProtocol(m)
 	modalities := catalogInputModalities(m, capability, protocol)
-	return capability == "text" && protocol == "chat-completion" &&
+	return capability == "text" && modelcatalog.IsSupportedMediaReviewProtocol(protocol, m.ID) &&
 		slices.Contains(modalities, "image") &&
 		slices.Contains(modalities, "video") &&
 		slices.Contains(modalities, "audio")

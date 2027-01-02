@@ -765,8 +765,8 @@ func (p preparedMedia) read(ctx context.Context, operation string, args mediaArg
 		if !mediatools.SupportsH264Encode(bin) {
 			return MediaResult{}, PreconditionFailed("media_tool_unavailable", "本机媒体编码器缺少 H.264 视频编码支持", nil)
 		}
-		command = append(command, "-vf", "scale=640:-2")
-		command = append(command, mediatools.PreferredH264VideoArgs(bin, "fast", "27", "1500k", "2500k")...)
+		command = append(command, "-vf", "scale=w='trunc(min(960,iw)/2)*2':h=-2")
+		command = append(command, mediatools.PreferredH264VideoArgs(bin, "fast", "24", "2200k", "3500k")...)
 		command = append(command, "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart")
 	}
 	if _, err := mediaCommand(ctx, bin, append(command, "-fs", strconv.FormatInt(maxMediaPartBytes+1, 10), "-y", output)...); err != nil {

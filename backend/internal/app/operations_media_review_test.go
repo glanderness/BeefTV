@@ -18,6 +18,11 @@ import (
 	"infinite-canvas/backend/internal/workspace"
 )
 
+func reviewMediaWithOptions(ctx context.Context, provider AssistantProvider, parts []operations.MediaReviewPart, question string, opts generation.ReviewMediaOptions) (operations.MediaReviewObservation, error) {
+	result, err := generation.ReviewMedia(ctx, provider, buildReviewMediaInput(parts, question), opts)
+	return mapReviewMediaOutcome(result, err)
+}
+
 func TestMediaReviewProviderSendsRealVideoOnceAndRespectsDeclaredFields(t *testing.T) {
 	for _, mode := range []string{"ok", "empty", "truncated", "http-error"} {
 		t.Run(mode, func(t *testing.T) {

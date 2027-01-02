@@ -127,6 +127,7 @@ type mediaAnalyzeFactsArgs struct {
 	PreserveComposition *bool    `json:"preserveComposition,omitempty"`
 	ReplacementSubject  string   `json:"replacementSubject,omitempty"`
 	ReplacementSetting  string   `json:"replacementSetting,omitempty"`
+	RewriteMode         string   `json:"rewriteMode,omitempty"`
 }
 
 type mediaAnalyzeFactsResult struct {
@@ -163,7 +164,8 @@ func registerMediaFactOps(r *Registry) {
 				"separateLocks":{"type":"boolean"},
 				"preserveComposition":{"type":"boolean","description":"为 true 时按同机位重绘生成首帧图提示词，并自动返回首帧+视频双词"},
 				"replacementSubject":{"type":"string"},
-				"replacementSetting":{"type":"string","description":"可选：要替换的新场景或画风"}
+				"replacementSetting":{"type":"string","description":"可选：要替换的新场景或画风"},
+				"rewriteMode":{"type":"string","enum":["auto","llm","template"],"description":"提示词编译模式：auto（默认）、llm（强制契约改写）、template（强制 0 元规则模板）"}
 			},
 			"required":["canvasId"]
 		}`),
@@ -412,7 +414,7 @@ func runMediaAnalyzeFacts(ctx *Context, raw json.RawMessage) (any, error) {
 		alignLocalWhisperDialogue(ctx, overview.Source.ResourceID, analyzeEndMs, &merged)
 	}
 
-	compiled := compileMediaFactIR(merged, compileFactsOptions{
+	compileOpts := compileFactsOptions{
 		OutputMode:          args.OutputMode,
 		TargetModel:         args.TargetModel,
 		IncludeNegative:     boolOrDefault(args.IncludeNegative, true),
@@ -421,7 +423,9 @@ func runMediaAnalyzeFacts(ctx *Context, raw json.RawMessage) (any, error) {
 		PreserveComposition: boolOrDefault(args.PreserveComposition, false),
 		ReplacementSubject:  args.ReplacementSubject,
 		ReplacementSetting:  args.ReplacementSetting,
-	})
+		RewriteMode:         args.RewriteMode,
+	}
+	compiled := applyFactPromptRewrite(ctx, merged, compileOpts, compileMediaFactIR(merged, compileOpts))
 
 	return mediaAnalyzeFactsResult{
 		Source:         overview.Source,

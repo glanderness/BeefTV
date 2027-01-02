@@ -293,6 +293,51 @@ func ReviewMedia(
 	}, nil
 }
 
+// ReviewMediaForSnapshot resolves the configured mediaReviewModel for the
+// requested input modalities, attaches team routing headers, and runs ReviewMedia.
+func ReviewMediaForSnapshot(
+	ctx context.Context,
+	snapshot modelcatalog.AssistantConfigSnapshot,
+	lookup modelcatalog.ManagedCredentialLookup,
+	teamID string,
+	input ReviewMediaInput,
+	opts ReviewMediaOptions,
+) (ReviewMediaResult, error) {
+	modalities := make([]string, 0, 1+len(input.CompareWith))
+	addModality := func(mime string) bool {
+		m := modelcatalog.MediaReviewModalityForMime(mime)
+		if m == "" {
+			return false
+		}
+		modalities = append(modalities, m)
+		return true
+	}
+	if !addModality(input.MimeType) {
+		return ReviewMediaResult{}, ErrMediaReviewInvalidMedia
+	}
+	for _, ref := range input.CompareWith {
+		if !addModality(ref.MimeType) {
+			return ReviewMediaResult{}, ErrMediaReviewInvalidMedia
+		}
+	}
+	provider, reason := modelcatalog.ResolveMediaReviewProviderForModalities(snapshot, modalities, lookup)
+	if reason != "" {
+		return ReviewMediaResult{}, ErrMediaReviewUnsupported
+	}
+	provider.Headers = beeftv.WithTeamHeader(provider.Headers, provider.ChannelID, provider.BaseURL, teamID)
+	return ReviewMedia(ctx, provider, input, opts)
+}
+
+// MediaReviewAvailabilityForSnapshot reports whether the configured mediaReviewModel
+// is currently usable and returns its resolved model ID or failure reason.
+func MediaReviewAvailabilityForSnapshot(snapshot modelcatalog.AssistantConfigSnapshot, lookup modelcatalog.ManagedCredentialLookup) (bool, string, string) {
+	provider, reason := modelcatalog.ResolveMediaReviewProviderForModality(snapshot, "", lookup)
+	if reason != "" {
+		return false, "", reason
+	}
+	return true, provider.Model, ""
+}
+
 // ClassifyMediaReviewError maps domain review errors to stable machine reasons and user-facing copy.
 func ClassifyMediaReviewError(err error) (invalidArg, unsupported bool, reason, message string) {
 	switch {

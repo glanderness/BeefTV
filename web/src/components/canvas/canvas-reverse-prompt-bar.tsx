@@ -8,10 +8,13 @@ import { useFeedback } from "@/components/ui/product/feedback";
 import { useCopyText } from "@/hooks/use-copy-text";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import {
+    buildReverseCompileCacheKey,
     buildReverseDialectGroups,
     buildReversePromptResultTitle,
     FACT_OUTPUT_MODE_OPTIONS,
     inferTargetDialectFamily,
+    isTemplateOnlyReverseCompile,
+    mergeReverseCompileCache,
     resolveWorkspaceVideoModelForTarget,
     reverseTargetModelDisplayName,
     targetModelBarSummary,
@@ -94,6 +97,45 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
     const recompile = async (patch: Partial<CanvasVideoReversePromptState>): Promise<CanvasNodeData | null> => {
         if (readOnly || !updateNode) return null;
         const nextState: CanvasVideoReversePromptState = { ...state, ...patch };
+        const cacheKey = buildReverseCompileCacheKey(nextState);
+        const cached = state.compiledCache?.[cacheKey];
+        if (cached) {
+            abortRef.current?.abort();
+            seqRef.current += 1;
+            setCompiling(false);
+            const nextTitle = buildReversePromptResultTitle(sourceTitle, cached.outputMode, nextState.targetModel, config);
+            const updatedNode: CanvasNodeData = {
+                ...node,
+                title: nextTitle,
+                metadata: {
+                    ...node.metadata,
+                    content: cached.text,
+                    richText: undefined,
+                    videoReversePrompt: {
+                        ...nextState,
+                        outputMode: cached.outputMode,
+                        targetFamily: cached.targetFamily,
+                        compiled: cached,
+                    },
+                },
+            };
+            updateNode(node.id, (current) => ({
+                ...current,
+                title: nextTitle,
+                metadata: {
+                    ...current.metadata,
+                    content: cached.text,
+                    richText: undefined,
+                    videoReversePrompt: {
+                        ...nextState,
+                        outputMode: cached.outputMode,
+                        targetFamily: cached.targetFamily,
+                        compiled: cached,
+                    },
+                },
+            }));
+            return updatedNode;
+        }
         abortRef.current?.abort();
         const controller = new AbortController();
         abortRef.current = controller;
@@ -111,10 +153,12 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
                 preserveComposition: nextState.preserveComposition,
                 replacementSubject: nextState.replacementSubject,
                 replacementSetting: nextState.replacementSetting,
+                rewriteMode: nextState.rewriteMode,
                 signal: controller.signal,
             });
             if (controller.signal.aborted || seq !== seqRef.current) return null;
             const compiled = response.result;
+            const nextCache = mergeReverseCompileCache(state.compiledCache, cacheKey, compiled);
             const nextTitle = buildReversePromptResultTitle(sourceTitle, compiled.outputMode, nextState.targetModel, config);
             const updatedNode: CanvasNodeData = {
                 ...node,
@@ -128,6 +172,7 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
                         outputMode: compiled.outputMode,
                         targetFamily: compiled.targetFamily,
                         compiled,
+                        compiledCache: nextCache,
                     },
                 },
             };
@@ -143,6 +188,7 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
                         outputMode: compiled.outputMode,
                         targetFamily: compiled.targetFamily,
                         compiled,
+                        compiledCache: mergeReverseCompileCache(current.metadata?.videoReversePrompt?.compiledCache, cacheKey, compiled),
                     },
                 },
             }));
@@ -303,7 +349,7 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
 
     return (
         <div className="flex h-full w-full flex-col overflow-hidden">
-            {/* Top Bar: 1 clean row of target model tabs (instant switch) */}
+            {/* Top Bar: 1 clean row of target model tabs */}
             <div
                 data-canvas-no-zoom
                 data-testid="canvas-reverse-prompt-bar"
@@ -319,6 +365,12 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
                     >
                         {dialectGroups.primaryTabs.map((group) => {
                             const active = dialectGroups.activeFamily === group.spec.family;
+                            const tabCached = Boolean(state.compiledCache?.[buildReverseCompileCacheKey({ ...state, targetModel: group.defaultValue })]);
+                            const tabHint = tabCached
+                                ? "已缓存 · ¥0 秒切"
+                                : isTemplateOnlyReverseCompile({ ...state, targetModel: group.defaultValue })
+                                  ? "规则模板 · ¥0"
+                                  : "按模型写法智能改写（首次约 ¥0.006，已缓存秒切）";
                             return (
                                 <button
                                     key={group.spec.family}
@@ -327,7 +379,7 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
                                     aria-selected={active}
                                     disabled={readOnly || compiling}
                                     onClick={() => selectTargetModel(group.defaultValue)}
-                                    title={`${group.spec.shortName} · ${targetModelBarSummary(group.defaultValue, { preserveComposition: state.preserveComposition, hasReplacement })}${group.configured ? "" : "（当前未配置，可预览写法）"}`}
+                                    title={`${group.spec.shortName}（${tabHint}）· ${targetModelBarSummary(group.defaultValue, { preserveComposition: state.preserveComposition, hasReplacement })}${group.configured ? "" : "（当前未配置，可预览写法）"}`}
                                     className="inline-flex h-7 items-center rounded-[var(--r-sm)] border px-1.5 text-xs font-medium whitespace-nowrap transition-colors disabled:opacity-50"
                                     style={{
                                         background: active ? theme.accent.primarySoft : "transparent",
@@ -508,6 +560,14 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
                                 {toggleChip("音效与配乐", state.includeAudio, "保留提取到的音效与配乐描述；关闭后仅输出纯画面提示词", () => void recompile({ includeAudio: !state.includeAudio }))}
                                 {toggleChip("角色锁", state.separateLocks, "把角色、场景与风格拆成独立锁定块，便于核对", () => void recompile({ separateLocks: !state.separateLocks }))}
                                 {showTargetModel ? toggleChip("同机位首帧", Boolean(state.preserveComposition), "切为图生重绘首帧模式，开启后不再自动连入原视频直连", () => void recompile({ preserveComposition: !state.preserveComposition })) : null}
+                                {showTargetModel
+                                    ? toggleChip(
+                                          "契约改写",
+                                          state.rewriteMode !== "template",
+                                          "开启后纯文生重拍自动按目标模型语法轻量改写（首次约 ¥0.006 并缓存，带参考视频换角保持 ¥0）；关闭则始终使用 ¥0 规则模板",
+                                          () => void recompile({ rewriteMode: state.rewriteMode === "template" ? "auto" : "template" }),
+                                      )
+                                    : null}
                             </div>
                         ) : null}
 

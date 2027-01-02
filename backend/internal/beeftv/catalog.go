@@ -19,10 +19,13 @@ import (
 // 已经保存过助手模型的用户不会被改写（见 UpdateCatalog）。
 const DefaultManagedAssistantModel = "deepseek-v4.1-flash"
 
-// DefaultManagedMediaReviewModel 是 BeefTV 官方算力默认的独立多模态审片模型：
-// 当目录包含该全模态模型时，为新连接及尚未设置过默认多模态模型的已连接工作区一次性启用，
+// DefaultManagedMediaReviewModel 是 BeefTV 官方算力默认的独立多模态审片与视频反推模型：
+// 实测 coze-2-2-turbo-261215（2fps + minimal 推理）在音画同步审片与爆款反推上均零幻觉、速度快、单次仅几分钱。
+// 当目录包含该全模态模型时，为新连接、未初始化工作区以及原默认模型已下线的官方配置一次性启用，
 // 之后尊重用户的手动切换或关闭（见 UpdateCatalog）。
-const DefaultManagedMediaReviewModel = "qwen3.8-omni-flash"
+const DefaultManagedMediaReviewModel = "coze-2-2-turbo-261215"
+
+const fallbackManagedMediaReviewModel = "qwen3.8-omni-flash"
 
 func buildManagedCatalogProfiles(models []CatalogModel, previousVideos map[string]bool) ([]any, []any) {
 	nextModels := make([]any, 0, len(models))
@@ -223,23 +226,30 @@ func resolveManagedCatalogDefaults(models []CatalogModel, channelAliases map[str
 			}
 		}
 	}
-	preferredReview := resolveAlias(DefaultManagedMediaReviewModel)
-	for _, model := range models {
-		if model.ID != preferredReview {
-			continue
+	pickReview := func(canonical string) string {
+		preferredReview := resolveAlias(canonical)
+		for _, model := range models {
+			if model.ID != preferredReview {
+				continue
+			}
+			if model.SupportsMediaReview != nil && !*model.SupportsMediaReview {
+				return ""
+			}
+			capability, protocol := catalogCapabilityAndProtocol(model)
+			modalities := catalogInputModalities(model, capability, protocol)
+			if capability == "text" && modelcatalog.IsSupportedMediaReviewProtocol(protocol, model.ID) &&
+				slices.Contains(modalities, "image") &&
+				slices.Contains(modalities, "video") &&
+				slices.Contains(modalities, "audio") {
+				return ChannelID + "::" + preferredReview
+			}
+			return ""
 		}
-		if model.SupportsMediaReview != nil && !*model.SupportsMediaReview {
-			break
-		}
-		capability, protocol := catalogCapabilityAndProtocol(model)
-		modalities := catalogInputModalities(model, capability, protocol)
-		if capability == "text" && protocol == "chat-completion" &&
-			slices.Contains(modalities, "image") &&
-			slices.Contains(modalities, "video") &&
-			slices.Contains(modalities, "audio") {
-			mediaReviewModel = ChannelID + "::" + preferredReview
-		}
-		break
+		return ""
+	}
+	mediaReviewModel = pickReview(DefaultManagedMediaReviewModel)
+	if mediaReviewModel == "" && fallbackManagedMediaReviewModel != DefaultManagedMediaReviewModel {
+		mediaReviewModel = pickReview(fallbackManagedMediaReviewModel)
 	}
 	return assistantModel, mediaReviewModel
 }
