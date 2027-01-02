@@ -77,7 +77,7 @@ export type UseCanvasAgentFollowOptions = {
     forceAutoFollow?: boolean;
     followCanvasNodes: (
         nodeIds: readonly string[],
-        options?: { force?: boolean; padding?: number; maxScale?: number; durationMs?: number; arc?: boolean; onComplete?: () => void },
+        options?: { force?: boolean; padding?: number; maxScale?: number; durationMs?: number; arc?: boolean; zoomPolicy?: "preserve" | "fit"; onComplete?: () => void },
     ) => boolean;
     cancelViewportTransition: () => void;
 };
@@ -261,6 +261,7 @@ export function useCanvasAgentFollow({
                     maxScale: beat.maxScale,
                     durationMs: beat.durationMs,
                     arc: beat.arc,
+                    zoomPolicy: "fit",
                     onComplete: () => {
                         if (beatGenRef.current !== expectedGen || beatSeqRef.current !== currentBeatSeq) return;
                         window.requestAnimationFrame(() => {
@@ -404,6 +405,7 @@ export function useCanvasAgentFollow({
                         maxScale: 0.74,
                         durationMs: 780,
                         arc: true,
+                        zoomPolicy: "fit",
                     });
                 }, 460);
             }

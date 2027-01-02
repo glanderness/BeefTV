@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { connectedNodeVisibleViewport } from "@/pages/canvas/canvas-viewport-safe-area";
+import { boundsVisibleViewport, connectedNodeVisibleViewport } from "@/pages/canvas/canvas-viewport-safe-area";
 import { CANVAS_COMPACT_DOCK_CLEARANCE, CANVAS_MAIN_DOCK_CLEARANCE, getNodePanelPosition } from "@/lib/canvas/canvas-viewport";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 
@@ -120,4 +120,75 @@ test("reserves extra bottom dock clearance on narrow canvas viewports where the 
     expect(narrow.top).toBeLessThanOrEqual(viewportHeight - panelHeight - CANVAS_COMPACT_DOCK_CLEARANCE);
     expect(wide.top).toBeLessThanOrEqual(viewportHeight - panelHeight - CANVAS_MAIN_DOCK_CLEARANCE);
     expect(narrow.top).toBeLessThan(wide.top);
+});
+
+test("boundsVisibleViewport returns null when target bounds are already inside the safe area at 11% zoom", () => {
+    expect(boundsVisibleViewport({
+        bounds: { left: 100, top: 100, right: 700, bottom: 500 },
+        current: { x: 200, y: 150, k: 0.11 },
+        viewportSize: { width: 1440, height: 900 },
+        padding: 64,
+    })).toBeNull();
+});
+
+test("boundsVisibleViewport pans only and preserves k=0.11 when pasted target is off-screen", () => {
+    const inView = boundsVisibleViewport({
+        bounds: { left: 1800, top: -100, right: 2440, bottom: 260 },
+        current: { x: 520, y: 380, k: 0.11 },
+        viewportSize: { width: 1440, height: 900 },
+        padding: 64,
+    });
+    expect(inView).toBeNull();
+    const offScreen = boundsVisibleViewport({
+        bounds: { left: 10500, top: -100, right: 11140, bottom: 260 },
+        current: { x: 520, y: 380, k: 0.11 },
+        viewportSize: { width: 1440, height: 900 },
+        padding: 64,
+    });
+    expect(offScreen).not.toBeNull();
+    expect(offScreen!.k).toBe(0.11);
+    expect(offScreen!.x).toBeLessThan(520);
+});
+
+test("boundsVisibleViewport zooms out only when target group exceeds viewport width", () => {
+    const next = boundsVisibleViewport({
+        bounds: { left: 0, top: 0, right: 3000, bottom: 1000 },
+        current: { x: 0, y: 0, k: 1 },
+        viewportSize: { width: 1000, height: 800 },
+        padding: 100,
+    });
+    expect(next).not.toBeNull();
+    expect(next!.k).toBeLessThan(1);
+    expect(next!.k).toBeCloseTo(800 / 3000, 4);
+});
+
+test("boundsVisibleViewport handles invalid sizes, negative coords, chrome clearance, and min-scale clamp", () => {
+    expect(boundsVisibleViewport({
+        bounds: { left: 0, top: 0, right: 100, bottom: 100 },
+        current: { x: 0, y: 0, k: 1 },
+        viewportSize: { width: Number.NaN, height: 800 },
+    })).toBeNull();
+    expect(boundsVisibleViewport({
+        bounds: { left: -200, top: -100, right: 0, bottom: 0 },
+        current: { x: 100, y: 50, k: 0.5 },
+        viewportSize: { width: 1200, height: 800 },
+        padding: 64,
+        paddingTop: 112,
+        paddingBottom: 96,
+    })).not.toBeNull();
+    const tinyJitter = boundsVisibleViewport({
+        bounds: { left: 63.5, top: 100, right: 200, bottom: 200 },
+        current: { x: 0, y: 0, k: 1 },
+        viewportSize: { width: 1000, height: 800 },
+        padding: 64,
+    });
+    expect(tinyJitter).toBeNull();
+    const huge = boundsVisibleViewport({
+        bounds: { left: 0, top: 0, right: 50_000, bottom: 40_000 },
+        current: { x: 0, y: 0, k: 1 },
+        viewportSize: { width: 1000, height: 800 },
+        padding: 64,
+    });
+    expect(huge).not.toBeNull();
+    expect(huge!.k).toBe(0.05);
 });
