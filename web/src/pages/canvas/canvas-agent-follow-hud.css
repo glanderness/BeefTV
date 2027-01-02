@@ -121,23 +121,18 @@
 }
 
 .canvas-agent-follow-dot[data-state="takeover"] {
-    background: #d97706;
+    background: var(--status-warning);
 }
 
-.canvas-agent-follow-hud-takeover {
+.canvas-agent-follow-hud.canvas-agent-follow-hud-takeover {
     flex-direction: column;
     align-items: stretch;
     gap: 6px;
     border-radius: 14px;
     padding: 8px 10px;
     max-width: min(580px, 100%);
-    border-color: color-mix(in srgb, #d97706 45%, var(--border));
-    background: color-mix(in srgb, var(--bg-secondary) 94%, #fef3c7 6%);
-}
-
-.dark .canvas-agent-follow-hud-takeover {
-    background: color-mix(in srgb, var(--card) 92%, #78350f 8%);
-    border-color: color-mix(in srgb, #f59e0b 40%, var(--border));
+    border-color: var(--ui-edge, var(--border));
+    background: color-mix(in srgb, var(--ui-panel, var(--bg-secondary)) 94%, transparent);
 }
 
 .canvas-agent-takeover-row {
@@ -159,26 +154,25 @@
 }
 
 .canvas-agent-takeover-trigger {
-    border-color: color-mix(in srgb, #d97706 42%, var(--border));
-    color: #b45309;
-    background: color-mix(in srgb, #fef3c7 60%, var(--surface-hover));
+    border-color: var(--ui-edge, var(--border));
+    color: var(--ui-ink, var(--foreground));
+    background: var(--ui-control, var(--surface-hover));
 }
 
-.dark .canvas-agent-takeover-trigger {
-    color: #fbbf24;
-    background: color-mix(in srgb, #78350f 45%, var(--surface-hover));
+.canvas-agent-takeover-trigger:hover:not(:disabled) {
+    background: var(--ui-hover, var(--surface-hover));
+    opacity: 1;
 }
 
 .canvas-agent-takeover-primary {
-    border-color: #d97706;
-    background: #d97706;
-    color: #ffffff;
+    border-color: transparent;
+    background: var(--btn-solid-bg, var(--ui-ink));
+    color: var(--btn-solid-fg, var(--ui-inverse));
 }
 
-.dark .canvas-agent-takeover-primary {
-    border-color: #f59e0b;
-    background: #f59e0b;
-    color: #18181b;
+.canvas-agent-takeover-primary:hover:not(:disabled) {
+    background: var(--btn-solid-hover-bg, var(--ui-action-hover));
+    opacity: 1;
 }
 
 .canvas-agent-takeover-note-row {
@@ -191,20 +185,20 @@
     height: 28px;
     padding: 0 10px;
     border-radius: 8px;
-    border: 1px solid var(--border);
-    background: color-mix(in srgb, var(--bg-primary, var(--background)) 82%, transparent);
-    color: var(--user-ink);
+    border: 1px solid var(--ui-edge, var(--border));
+    background: color-mix(in srgb, var(--ui-page, var(--background)) 88%, transparent);
+    color: var(--ui-ink, var(--user-ink));
     font-size: 12px;
     outline: none;
 }
 
 .canvas-agent-takeover-input:focus {
-    border-color: color-mix(in srgb, #d97706 55%, var(--ring));
+    border-color: var(--ui-focus, var(--ring));
 }
 
 .canvas-agent-takeover-feedback {
     font-size: 11px;
-    color: #dc2626;
+    color: var(--status-error);
 }
 
 .canvas-agent-follow-toggle[data-state="following"] {

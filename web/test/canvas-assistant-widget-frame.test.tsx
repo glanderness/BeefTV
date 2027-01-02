@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { workspacePalette } from "../src/lib/workspace-palette";
 import {
     buildInnerWidgetSrcDoc,
     buildSandboxedWidgetSrcDoc,
+    readHostWidgetPalette,
     safeBridgePayload,
     sanitizeAuthorWidgetHtml,
     utf8ByteLength,
@@ -57,7 +59,28 @@ describe("CanvasAssistantWidgetFrame dual-layer sandbox & MessagePort contract",
         expect(cleaned).toBe("<p>ok</p>");
     });
 
-    test("applies dark theme tokens and en locale cleanly", () => {
+    test("applies BeefTV monochrome workspace palette in both light and dark modes with zero off-theme accent hexes", () => {
+        for (const isDark of [false, true]) {
+            const expected = isDark ? workspacePalette.dark : workspacePalette.light;
+            const palette = readHostWidgetPalette(isDark);
+            expect(palette).toEqual({
+                bg: expected.panel,
+                surface: expected.control,
+                surface2: expected.selected,
+                hover: expected.hover,
+                ink: expected.ink,
+                inkMuted: expected.muted,
+                border: expected.line,
+                borderStrong: expected.edge,
+                focus: expected.focus,
+                accent: expected.ink,
+                accentFg: expected.inverse,
+            });
+            for (const color of Object.values(palette)) {
+                expect(color).toMatch(/^#([0-9a-f]{2})\1\1$/);
+            }
+        }
+
         const inner = buildInnerWidgetSrcDoc({
             html: "<div>Dark widget</div>",
             initialState: { mode: "pro" },
@@ -67,6 +90,11 @@ describe("CanvasAssistantWidgetFrame dual-layer sandbox & MessagePort contract",
 
         expect(inner).toContain('<html lang="en">');
         expect(inner).toContain("color-scheme: dark;");
+        expect(inner).toContain(`--bg: ${workspacePalette.dark.panel};`);
+        expect(inner).toContain(`--accent: ${workspacePalette.dark.ink};`);
+        expect(inner).toContain(`--accent-fg: ${workspacePalette.dark.inverse};`);
+        expect(inner).toContain(`--border-strong: ${workspacePalette.dark.edge};`);
+        expect(inner).not.toMatch(/#(?:d97706|f59e0b|fef3c7|fbbf24)/i);
         expect(inner).toContain("securitypolicyviolation");
         expect(inner).toContain("beeftv-widget:init");
     });
