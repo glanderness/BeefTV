@@ -252,7 +252,7 @@ export function CanvasConfigComposer({ config: configProp, value, inputs, skillR
                     <Button size="sm" variant="text" className="!h-7 !w-7 !min-w-7 !p-0" icon={<X className="size-3.5" />} onClick={onClose} />
                 </div>
             </div>
-            {generationMode === "video" && onMetadataChange && !simpleMode ? (() => {
+            {generationMode === "video" && onMetadataChange && !simpleMode && !["extend", "inpaint", "replace_element", "style_transfer"].includes(metadata?.videoEditOperation || "") ? (() => {
                 const connectedImageNodeIds = new Set(videoFrameOptions.map((item) => item.nodeId));
                 const videoReferences = inputs.map((input, index) => ({
                     nodeId: input.nodeId,

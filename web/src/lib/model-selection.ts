@@ -645,7 +645,9 @@ export function modelGroupReferenceLimits(config: AiConfig, selected: string, ca
             if (capability === "image") {
                 return { ...limits, maxImages: Math.max(limits.maxImages, profile.image!.references.maxImages) };
             }
-            const references = profile.video!.references;
+            const references = requirements?.videoOperation
+                ? videoReferencesForOperation(profile.video!, requirements.videoOperation)
+                : profile.video!.references;
             return {
                 maxImages: Math.max(limits.maxImages, references.maxImages),
                 maxVideos: Math.max(limits.maxVideos, references.maxVideos),

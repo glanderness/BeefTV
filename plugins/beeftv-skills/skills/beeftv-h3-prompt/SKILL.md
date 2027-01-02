@@ -1,6 +1,6 @@
 ---
 name: beeftv-h3-prompt
-description: 使用 MiniMax H3（`minimax-h3-beeftv`）/ H3 Max 等音视频同出模型在 BeefTV 创作视频时使用，指导官方 `base-en.txt` / `ref-en.txt` 英文结构化镜头提示词、原生音画同步及 T2VA/I2VA/FL2VA/L2VA/Ref2VA 节点配法。不适合 Seedance、Wan 3.0、Kling 3.0 等其他视频模型或纯剪辑交付。
+description: 使用 MiniMax H3（`minimax-h3-beeftv`）/ H3 Max 等音视频同出模型在 BeefTV 创作视频与做局部精修（`inpaint`/`replace_element`，支持 0–3 张参考图锁背景原声）时使用，指导官方 `base-en.txt` / `ref-en.txt` 英文结构化镜头提示词及 T2VA/I2VA/FL2VA/L2VA/Ref2VA/局部精修节点配法。不适合 Seedance、Wan 3.0、Kling 3.0 等其他视频模型或纯剪辑交付。
 ---
 
 # BeefTV H3 音视频提示词与节点配法
@@ -12,7 +12,7 @@ description: 使用 MiniMax H3（`minimax-h3-beeftv`）/ H3 Max 等音视频同�
 动手配参数前，先调用 `model.catalog` 查看当前工作区实际启用的 H3 模型键、可选时长、分辨率、画幅和是否支持原生音频（`generateAudio`）及首尾帧/多图参考。不要凭记忆硬填不支持的时长或分辨率。
 
 **官方与 BeefTV 实时参考**（具体以当前渠道 `model.catalog` 为准）：
-- **时长与帧率**：官方单次生成 **4–15 秒、24fps**（BeefTV 官方渠道 `minimax-h3-beeftv` 当前开放 **5–15 秒**整数秒；**参考视频输入上限 ≤14.8 秒**，避免踩临界拒单）。
+- **时长与帧率**：官方单次生成 **4–15 秒、24fps**（BeefTV 官方渠道 `minimax-h3-beeftv` 普通生成开放 **5–15 秒**整数秒；`Ref2VA` 参考视频输入上限 `≤14.8` 秒，视频局部精修 `inpaint`/`replace_element` 源视频支持 **1–15 秒**含小数秒）。
 - **分辨率与参考价**：`480p`（试样档，约 **¥0.05/秒**）、`768p`（**日常主力推荐档**，性价比与自然度优于同模型 `1080p`，约 **¥0.08/秒**）、`1080p`（约 **¥0.30/秒**）。如需高清成片，推荐先 `768p` 出片再按需做 2× AI 超分。
 - **画幅陷阱（实测避坑）**：`minimax-h3-beeftv` 在 **`seconds: "5"`** 时即使传入 `size: "adaptive"` 也可能按 `16:9`（`1344×768`）出片，而 `6–15s` 会按 `21:9`（`1568×672` / `1536×672`）出片；复刻宽银幕 `21:9` / `2.39:1` 或竖屏 `9:16` 时，**务必显式传入目标 `size`（如 `"21:9"` 或 `"9:16"`），不要依赖 `"adaptive"`**。
 - **声音开关**：商业版 `minimax-h3` 支持 `generateAudio` 切换 `"true"` / `"false"`；**自部署 `minimax-h3-beeftv` 在普通生成时默认始终开启原生配音，请保持 `"true"` 或省略（传 `"false"` 会被服务端拒绝且不扣费）**；自部署局部精修（`inpaint`/`replace_element`）默认原样保留源视频原声。
@@ -35,6 +35,8 @@ description: 使用 MiniMax H3（`minimax-h3-beeftv`）/ H3 Max 等音视频同�
    - `non_diegetic_music: ...`：仅单条独立成片明确要配乐时写 1–3 句乐器/节奏/情绪；**多镜/多段拼片或不要配乐时必须只写 `N/A`**（严禁写 `no background music` / `N/A (no piano...)` 等「粉红大象」否定词，否则会反向诱发乱入钢琴声/BGM）。
 
 ### B. 全能参考模式（Ref2VA — 官方 `ref-en.txt` 6 字段）
+
+> **模式分流（先看再写）**：如果你只想对一条 `≤15s` 视频做**局部擦除、改色换材质、按 1–3 张参考图替换单个物体/商品/车辆或移位，同时锁死未编辑背景与原声**，请**直接跳到第 3 节「局部精修 / 元素替换（`inpaint`/`replace_element`）」**，直接写大白话中文即可，**不要走下面的 6 字段英文 `Ref2VA`**（`Ref2VA` 会整片重绘背景与声音）。
 
 依次包含 6 个字段：`subject_definitions:`、`summary:`（以 `[reference generation]` / `[video editing]` / `[video continuation]` 等官方标签开头）、`retention_analysis:`（画面用 `fully_preserved` / `partially_preserved` / `attribute_transfer` / `weak_reference`，音频用 `fully_copy` / `partially_copy` / `reference` / `weak_reference`）、`detailed_description:`、`overall_soundscape:`、`non_diegetic_music:`（无配乐只写 `N/A`；实测 `Ref2VA` 即使写 `N/A` 仍可能带出轻微氛围配乐）。
 
@@ -80,7 +82,7 @@ N/A
 | **FL2VA**（首尾帧桥接） | 两个已确认画面之间的可控过渡 | 连接两张图 → 视频节点，分别设 `videoStartFrameNodeId` 与 `videoEndFrameNodeId`。提示词重点写清**中段运动轨迹、速度变化与声音衔接**，不要在起止描述里推翻首帧或尾帧构图。 |
 | **L2VA**（尾帧倒推） | 已知高潮镜开场帧，倒推前序铺垫镜头 | 连接目标尾帧图 → 视频节点，只设 `videoEndFrameNodeId`（不设 `videoStartFrameNodeId`）。提示词写清**主体与机位如何从铺垫状态自然抵达尾帧的准确站位、视线与光线**；若渠道不支持尾帧图生，先补开场图走 **FL2VA**。 |
 | **Ref2VA**（全能参考生视频） | 复刻爆款参考视频、保持角色/道具跨镜一致但换机位构图，或挂参考音频锁音色 | 连接锚点图（及可选 `≤14.8s` 无声参考视频 / 5s 干净参考音频）→ 视频节点，按官方 **`ref-en.txt` 6 字段**书写；画布节点引用统一用 `@[node:id]`，不要混写错位 `<Picture N>`。 |
-| **局部精修 / 元素替换**（`inpaint` / `replace_element`，自部署 `minimax-h3-beeftv` 独享） | 对 1–15 秒既有视频（本地导入或任意模型生成均可）做**擦除物体、改色/换材质、纯文字或带 1–3 张参考图精准替换物体、移动位置**，同时锁死未编辑背景与原声 | **3 步上手**：① 选中画布上任意 ≤15 秒视频节点，点顶部「二创 → 视频局部修改（`inpaint`）」或「元素替换（`replace_element`）」（系统自动建出已连线的下游视频节点；两入口同源，`replace_element` 偏重物体替换）；② 在下游节点模型列表确认选中 `minimax-h3-beeftv`（工作区同时有 `happywan` 等模型时按需切换）。只做擦除/改色/纯文字替换/移动时仅连这 1 段源视频即可；需要把商品、车辆、道具精准换成指定样式时，再连入 **1–3 张参考图**（无需预先抠图，不额外计费；**不支持首尾帧与参考音频，且带参考图时不可配 `remove`/`move`**）；③ **直接写大白话中文修改说明**（带参考图时写 `@[node:id]`，不用翻英文、不用套 3/6 字段模板；Agent 调 `canvas_nodes_configure` 设 `videoEditOperation: "inpaint"|"replace_element"` 即可），时长与画幅自动跟随原片并沿用 H3 同分辨率秒价。边界提示：局部锁背景最稳场景是商品/道具/车辆等刚体或局部换装；超过 15 秒长镜、需要随换角联动修改整屏光影/窗外反光，或大幅动作重演时，优先升级 `happywan` / `seedance-2.5`。 |
+| **局部精修 / 元素替换**（`inpaint` / `replace_element`，H3 系列中自部署 `minimax-h3-beeftv` 独享，商业版 `minimax-h3` 不支持） | 对 1–15 秒既有视频（本地导入或任意模型生成均可）做**擦除物体、改色/换材质、纯文字或带 1–3 张参考图精准替换物体、移动位置**，同时锁死未编辑背景与原声 | **画布界面 3 步上手**：① 选中画布上任意 ≤15 秒视频节点，点顶部「二创 → 视频局部修改」或「元素替换」（自动建出已连线的新视频节点）；② 模型下拉框认准 **`MiniMax H3 BeefTV`**（`minimax-h3-beeftv`，勿选商业版 `MiniMax H3`；1080p 原片想保清晰度请手动把清晰度切到 `1080p`，默认 `768p`）。擦除/改色/移位只连这段原视频即可；要按图精准换商品/车辆/道具，直接把 **1–3 张普通图片节点**拖线连入该下游视频节点即可作为参考图（无需预先抠图、0 元加价；不要选「首帧/尾帧」、不要连音频或带配音的角色卡，且擦除/移位勿连参考图）；③ 直接写大白话中文（如把红车换成 `@` 选中的参考图，单图不写 `@` 也会自动绑定，无需英文或 3/6 字段模板），时长画幅自动跟原片、原声默认保留。**Agent 工具配法**：用 `canvas_nodes_configure` 设 `videoEditOperation: "inpaint"|"replace_element"`，连入原视频与 0–3 张普通图片节点并在提示词中用 `@[node:id]` 引用。**与 `happywan` / `seedance-2.5` 分工**：`≤15s` 局部锁背景保原声（仅按输出秒数计 1 次费，源视频与参考图 ¥0）首选 `minimax-h3-beeftv`；超 `15s` 长镜（`happywan` 最长 45s / `seedance-2.5` 最长 30s）、大幅动作换角或需全屏重算光影/窗外反光再升级 `happywan` / `seedance-2.5`。 |
 
 **高级参数速查（新手默认留空即可）**：
 

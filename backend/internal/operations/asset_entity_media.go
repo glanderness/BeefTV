@@ -79,8 +79,8 @@ func resolveEntityMediaRefLimits(domain Domain, target GenerationTarget) entityM
 				}
 			}
 			switch op {
-			case "reference_to_video":
-				refs := modelcatalog.VideoReferencesForOperation(capCfg.Video, "reference_to_video")
+			case "reference_to_video", "inpaint", "replace_element", "style_transfer", "extend":
+				refs := modelcatalog.VideoReferencesForOperation(capCfg.Video, op)
 				return entityMediaRefLimits{
 					maxImages:            refs.MaxImages,
 					maxAudios:            refs.MaxAudios,

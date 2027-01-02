@@ -193,7 +193,7 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
           };
     const hasVisualOrVideoReference = activeReferences.some((item) => item.kind === "image" || item.kind === "character" || item.kind === "video");
     const videoModeState = useMemo(() => {
-        if (mode !== "video" || simpleMode || !hasVisualOrVideoReference || ["extend", "inpaint"].includes(effectiveVideoOperation || "")) return undefined;
+        if (mode !== "video" || simpleMode || !hasVisualOrVideoReference || ["extend", "inpaint", "replace_element", "style_transfer"].includes(effectiveVideoOperation || "")) return undefined;
         return resolveVideoReferenceModeState({
             metadata: node.metadata,
             preferredMode: effectiveVideoOperation === "reference_to_video" ? "all" : undefined,
