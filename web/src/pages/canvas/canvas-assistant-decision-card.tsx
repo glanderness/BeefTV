@@ -1,6 +1,7 @@
-import { useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Check, Crosshair, Eye, FolderOpen, Maximize2, Sparkles, Upload } from "lucide-react";
 
+import { Button } from "@/components/ui/base/buttons";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { useI18n } from "@/i18n";
 import type {
@@ -109,6 +110,11 @@ export function CanvasAssistantDecisionCard({
     const [widgetExpanded, setWidgetExpanded] = useState(false);
     const [widgetReadyPulse, setWidgetReadyPulse] = useState(false);
     const primarySubmitRef = useRef<HTMLButtonElement>(null);
+    const pulseTimerRef = useRef<number | null>(null);
+
+    useEffect(() => () => {
+        if (pulseTimerRef.current !== null) window.clearTimeout(pulseTimerRef.current);
+    }, []);
 
     // shared optional note
     const [note, setNote] = useState("");
@@ -563,6 +569,7 @@ export function CanvasAssistantDecisionCard({
                         initialHeight={card.widgetHeight}
                         disabled={disabled}
                         busy={busy}
+                        feedback={feedback}
                         expanded={widgetExpanded}
                         onExpandedChange={setWidgetExpanded}
                         canConfirm={canSubmit}
@@ -571,9 +578,14 @@ export function CanvasAssistantDecisionCard({
                         onNoteChange={setNote}
                         onDraftChange={setWidgetDraft}
                         onIntentConfirm={() => {
+                            if (widgetExpanded) return;
                             setWidgetReadyPulse(true);
-                            primarySubmitRef.current?.focus();
-                            window.setTimeout(() => setWidgetReadyPulse(false), 900);
+                            requestAnimationFrame(() => primarySubmitRef.current?.focus());
+                            if (pulseTimerRef.current !== null) window.clearTimeout(pulseTimerRef.current);
+                            pulseTimerRef.current = window.setTimeout(() => {
+                                pulseTimerRef.current = null;
+                                setWidgetReadyPulse(false);
+                            }, 900);
                         }}
                         onConfirmSubmit={() => handlePrimarySubmit()}
                         onSkip={() => void onSubmit(card.cardId, { action: "cancel" })}
@@ -606,14 +618,16 @@ export function CanvasAssistantDecisionCard({
                 />
             ) : null}
 
-            {feedback ? <div className="canvas-assistant-meta canvas-assistant-failed" role="alert">{feedback}</div> : null}
+            {feedback && !widgetExpanded ? <div className="canvas-assistant-meta canvas-assistant-failed" role="alert">{feedback}</div> : null}
 
             <div className="dc-footer">
                 {card.cardType !== "asset_input" || selectedCanvasNodeIds.length > 0 ? (
-                    <button
+                    <Button
                         ref={primarySubmitRef}
-                        type="button"
-                        className={widgetReadyPulse ? "dc-btn-primary dc-btn-primary-pulse" : "dc-btn-primary"}
+                        size="sm"
+                        variant="primary"
+                        loading={busy}
+                        className={widgetReadyPulse ? "dc-btn-primary-pulse" : undefined}
                         disabled={!canSubmit}
                         onClick={() => void handlePrimarySubmit()}
                     >
@@ -622,16 +636,15 @@ export function CanvasAssistantDecisionCard({
                             : card.cardType === "interactive_widget"
                               ? l("采用此方案并继续", "Use this plan")
                               : l("确认提交", "Submit")}
-                    </button>
+                    </Button>
                 ) : null}
-                <button
-                    type="button"
-                    className="dc-btn-skip"
+                <Button
+                    size="sm"
                     disabled={busy || disabled}
                     onClick={() => void onSubmit(card.cardId, { action: "cancel" })}
                 >
                     {l("跳过，我直接打字说", "Skip and reply in chat")}
-                </button>
+                </Button>
             </div>
 
             <AppModal

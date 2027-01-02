@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Wrench } from "lucide-react";
 
+import { Button } from "@/components/ui/base/buttons";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { useI18n } from "@/i18n";
+import { workspacePalette } from "@/lib/workspace-palette";
 import { useThemeStore } from "@/stores/use-theme-store";
 
 // Inner widget CSP blocks all network/subresource requests; outer sandbox CSP adds frame-src 'none' / child-src 'none'
@@ -47,13 +49,16 @@ export type WidgetDraftValue = {
     summary?: string;
 };
 
-type WidgetPalette = {
+export type WidgetPalette = {
     bg: string;
     surface: string;
     surface2: string;
+    hover: string;
     ink: string;
     inkMuted: string;
     border: string;
+    borderStrong: string;
+    focus: string;
     accent: string;
     accentFg: string;
 };
@@ -65,6 +70,7 @@ type Props = {
     initialHeight?: number;
     disabled?: boolean;
     busy?: boolean;
+    feedback?: string;
     expanded: boolean;
     onExpandedChange: (expanded: boolean) => void;
     canConfirm?: boolean;
@@ -89,27 +95,19 @@ export function readHostWidgetPalette(isDark: boolean): WidgetPalette {
         typeof window !== "undefined" && typeof document !== "undefined" && typeof window.getComputedStyle === "function"
             ? window.getComputedStyle(document.documentElement)
             : null;
-    if (isDark) {
-        return {
-            bg: readCssVar(styles, "--background", "#121316"),
-            surface: readCssVar(styles, "--card", "#1a1c21"),
-            surface2: readCssVar(styles, "--muted", "#22252c"),
-            ink: readCssVar(styles, "--foreground", "#f3f4f6"),
-            inkMuted: readCssVar(styles, "--muted-foreground", "#a8b0be"),
-            border: readCssVar(styles, "--border", "#2e323c"),
-            accent: "#f59e0b",
-            accentFg: "#111214",
-        };
-    }
+    const fallback = isDark ? workspacePalette.dark : workspacePalette.light;
     return {
-        bg: readCssVar(styles, "--background", "#ffffff"),
-        surface: readCssVar(styles, "--card", "#f8f8f7"),
-        surface2: readCssVar(styles, "--muted", "#f1f0ec"),
-        ink: readCssVar(styles, "--foreground", "#16181d"),
-        inkMuted: readCssVar(styles, "--muted-foreground", "#5c6270"),
-        border: readCssVar(styles, "--border", "#e4e4e7"),
-        accent: "#d97706",
-        accentFg: "#ffffff",
+        bg: readCssVar(styles, "--ui-panel", fallback.panel),
+        surface: readCssVar(styles, "--ui-control", fallback.control),
+        surface2: readCssVar(styles, "--ui-selected", fallback.selected),
+        hover: readCssVar(styles, "--ui-hover", fallback.hover),
+        ink: readCssVar(styles, "--ui-ink", fallback.ink),
+        inkMuted: readCssVar(styles, "--ui-muted", fallback.muted),
+        border: readCssVar(styles, "--ui-line", fallback.line),
+        borderStrong: readCssVar(styles, "--ui-edge", fallback.edge),
+        focus: readCssVar(styles, "--ui-focus", fallback.focus),
+        accent: readCssVar(styles, "--ui-ink", fallback.ink),
+        accentFg: readCssVar(styles, "--ui-inverse", fallback.inverse),
     };
 }
 
@@ -180,9 +178,12 @@ export function buildInnerWidgetSrcDoc({
   --bg: ${resolvedPalette.bg};
   --surface: ${resolvedPalette.surface};
   --surface-2: ${resolvedPalette.surface2};
+  --hover: ${resolvedPalette.hover};
   --ink: ${resolvedPalette.ink};
   --ink-muted: ${resolvedPalette.inkMuted};
   --border: ${resolvedPalette.border};
+  --border-strong: ${resolvedPalette.borderStrong};
+  --focus: ${resolvedPalette.focus};
   --accent: ${resolvedPalette.accent};
   --accent-fg: ${resolvedPalette.accentFg};
   --radius: 8px;
@@ -234,9 +235,12 @@ button, input, select, textarea { font: inherit; color: inherit; }
       if (pal.bg) root.style.setProperty("--bg", pal.bg);
       if (pal.surface) root.style.setProperty("--surface", pal.surface);
       if (pal.surface2) root.style.setProperty("--surface-2", pal.surface2);
+      if (pal.hover) root.style.setProperty("--hover", pal.hover);
       if (pal.ink) root.style.setProperty("--ink", pal.ink);
       if (pal.inkMuted) root.style.setProperty("--ink-muted", pal.inkMuted);
       if (pal.border) root.style.setProperty("--border", pal.border);
+      if (pal.borderStrong) root.style.setProperty("--border-strong", pal.borderStrong);
+      if (pal.focus) root.style.setProperty("--focus", pal.focus);
       if (pal.accent) root.style.setProperty("--accent", pal.accent);
       if (pal.accentFg) root.style.setProperty("--accent-fg", pal.accentFg);
     }
@@ -509,6 +513,7 @@ export function CanvasAssistantWidgetFrame({
     initialHeight,
     disabled = false,
     busy = false,
+    feedback,
     expanded,
     onExpandedChange,
     canConfirm = false,
@@ -533,8 +538,8 @@ export function CanvasAssistantWidgetFrame({
     const loadCountRef = useRef(0);
     const latestDraftRef = useRef<WidgetDraftValue | null>(null);
 
-    const disabledRef = useRef(disabled);
-    disabledRef.current = disabled;
+    const disabledRef = useRef(disabled || busy);
+    disabledRef.current = disabled || busy;
     const onDraftChangeRef = useRef(onDraftChange);
     onDraftChangeRef.current = onDraftChange;
     const onIntentConfirmRef = useRef(onIntentConfirm);
@@ -763,7 +768,8 @@ export function CanvasAssistantWidgetFrame({
                         />
                     ) : null}
                     <div className="dc-widget-modal-footer">
-                        <span className="dc-disclaimer">
+                        {feedback ? <div className="canvas-assistant-meta canvas-assistant-failed" role="alert">{feedback}</div> : null}
+                        <span className="dc-disclaimer dc-disclaimer-widget">
                             {l(
                                 "本地离线运行，不读取账号、不直接扣费；实际生成前会再次向你确认费用。",
                                 "Runs offline without account access or direct billing; paid steps still ask you first.",
@@ -771,29 +777,29 @@ export function CanvasAssistantWidgetFrame({
                         </span>
                         <div className="dc-footer">
                             {onConfirmSubmit ? (
-                                <button
-                                    type="button"
-                                    className="dc-btn-primary"
-                                    disabled={!canConfirm || disabled || busy || modalSubmitting}
+                                <Button
+                                    size="sm"
+                                    variant="primary"
+                                    loading={busy || modalSubmitting}
+                                    disabled={!canConfirm || disabled}
                                     onClick={() => void handleModalConfirm()}
                                 >
                                     {busy || modalSubmitting
                                         ? l("提交中…", "Submitting…")
                                         : (confirmLabel || l("采用此方案并继续", "Use this plan"))}
-                                </button>
+                                </Button>
                             ) : null}
                             {onSkip ? (
-                                <button
-                                    type="button"
-                                    className="dc-btn-skip"
-                                    disabled={disabled || busy}
+                                <Button
+                                    size="sm"
+                                    disabled={disabled || busy || modalSubmitting}
                                     onClick={() => {
                                         onExpandedChange(false);
                                         onSkip();
                                     }}
                                 >
                                     {l("跳过，我直接打字说", "Skip and reply in chat")}
-                                </button>
+                                </Button>
                             ) : null}
                         </div>
                     </div>

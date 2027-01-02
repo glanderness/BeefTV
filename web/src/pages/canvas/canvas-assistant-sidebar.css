@@ -332,17 +332,17 @@
     line-height: 20px;
 }
 .canvas-assistant-notice > span { flex: 1 1 auto; min-width: 0; }
-.canvas-assistant-notice [data-slot="button"],
-.canvas-assistant-card [data-slot="button"] {
+.canvas-assistant-notice [data-slot="button"][data-variant="default"]:not([data-danger="true"]),
+.canvas-assistant-card [data-slot="button"][data-variant="default"]:not([data-danger="true"]) {
     color: var(--foreground);
     border-color: var(--border);
     background: var(--background);
 }
-.canvas-assistant-notice [data-slot="button"]:not(:disabled):hover,
-.canvas-assistant-card [data-slot="button"]:not(:disabled):hover {
+.canvas-assistant-notice [data-slot="button"][data-variant="default"]:not([data-danger="true"]):not(:disabled):hover,
+.canvas-assistant-card [data-slot="button"][data-variant="default"]:not([data-danger="true"]):not(:disabled):hover {
     color: var(--foreground);
-    border-color: var(--foreground);
-    background: var(--muted);
+    border-color: var(--ui-edge, var(--foreground));
+    background: var(--ui-hover, var(--muted));
 }
 .canvas-assistant-transcript {
     position: relative;

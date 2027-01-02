@@ -31,10 +31,10 @@ export const DECISION_CARD_PARAMETERS = {
     cardType: {
       type: 'string',
       enum: ['question', 'asset_input', 'media_pick', 'media_compare', 'plan_choice', 'interactive_widget'],
-      description: '决策卡类型：question（1–4题选择）、asset_input（要素材）、media_pick（画布挑拣）、media_compare（并排对比）、plan_choice（方案拍板）、interactive_widget（仅前5类无法表达的离线沙盒小工具：算表/矩阵/滑块）。',
+      description: '类型：question(1–4题)、asset_input(素材)、media_pick(挑拣)、media_compare(对比)、plan_choice(方案)、interactive_widget(离线算表/矩阵/滑块)。',
     },
-    title: { type: 'string', description: '卡片简短标题（不超过 60 字）。' },
-    summary: { type: 'string', description: '一句背景说明（可选，不超过 160 字）。' },
+    title: { type: 'string', description: '标题(≤60字)。' },
+    summary: { type: 'string', description: '背景说明(可选，≤160字)。' },
     questions: {
       type: 'array',
       description: '仅 cardType="question" 时必填：1–4 道选择题。',
@@ -115,15 +115,15 @@ export const DECISION_CARD_PARAMETERS = {
     },
     widgetHtml: {
       type: 'string',
-      description: 'interactive_widget 必填：离线 HTML/CSS/JS（≤48KB）。用 beeftvWidget.initialState/setState 同步，勿画重复提交键或 form。',
+      description: 'widget 必填：离线 HTML/CSS/JS(≤48KB)，配色用 --bg/--surface/--ink/--border/--accent/--accent-fg，用 beeftvWidget.initialState/setState，勿画提交键。',
     },
     widgetInitialState: {
       type: 'object',
-      description: 'interactive_widget 可选初始 JSON（≤16KB）。',
+      description: 'widget 初始 JSON(≤16KB)。',
     },
     widgetHeight: {
       type: 'number',
-      description: 'interactive_widget 可选高度 px（160–640）。',
+      description: 'widget 高度 px(160–640)。',
     },
   },
 };
