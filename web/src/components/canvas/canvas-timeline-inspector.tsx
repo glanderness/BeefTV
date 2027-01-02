@@ -56,7 +56,6 @@ export type CanvasTimelineInspectorProps = {
     autoSaveStatus?: "idle" | "saving" | "saved" | "error";
     autoSaveError?: string | null;
     onRetryAutoSave?: () => void;
-    audioOnlyTimeline?: boolean;
     hasRenderableMedia: boolean;
     durationMs?: number;
     selectedCount?: number;
@@ -86,7 +85,6 @@ export function CanvasTimelineInspector({
     autoSaveStatus = "saved",
     autoSaveError,
     onRetryAutoSave,
-    audioOnlyTimeline = false,
     hasRenderableMedia,
     durationMs,
     selectedCount = 0,
@@ -174,7 +172,7 @@ export function CanvasTimelineInspector({
                     `Cloud render${renderMinutesText ? ` (~${renderMinutesText} min)` : ""} — billed from balance`,
                 );
     const cloudExportTooltip = webMode ? l(`${cloudBillingSummary}；预览与保存免费`, `${cloudBillingSummary}. Preview & Save are free.`) : "";
-    const exportVideoSubtitle = webMode ? cloudBillingSummary : l("渲染当前时间线并保存视频成片", "Render timeline and save MP4");
+    const exportVideoSubtitle = webMode ? cloudBillingSummary : "";
     const isMultiSelected = selectedCount > 1;
     const isDarkTheme = theme.mode === "dark";
     const exportDisabled = saving || !hasRenderableMedia;
@@ -189,7 +187,7 @@ export function CanvasTimelineInspector({
             label: (
                 <div className="flex flex-col py-0.5">
                     <span>{l("导出成片（MP4）", "Export video (MP4)")}</span>
-                    <span className="text-xs text-[var(--user-ink-muted)]">{exportVideoSubtitle}</span>
+                    {exportVideoSubtitle ? <span className="text-xs text-[var(--user-ink-muted)]">{exportVideoSubtitle}</span> : null}
                 </div>
             ),
             onClick: onExport,
@@ -301,7 +299,6 @@ export function CanvasTimelineInspector({
                     <span className="font-medium tabular-nums" style={{ color: theme.accent.primary }}>
                         {l(`已选中 ${selectedCount} 个片段`, `${selectedCount} clips selected`)}
                     </span>
-                    <span style={{ color: theme.node.muted }}>{l("拖动任意选中片段可整体平移，按 Delete / Backspace 批量删除", "Drag any selected clip to move together, or press Delete / Backspace")}</span>
                     <div className="ml-auto flex flex-wrap items-center gap-1.5">
                         {onDeleteSelected ? (
                             <Button size="sm" danger icon={<Trash2 className="size-3.5" />} onClick={onDeleteSelected}>
@@ -377,7 +374,7 @@ export function CanvasTimelineInspector({
                             ? (isDarkTheme ? "#fca5a5" : "#b91c1c")
                             : theme.node.muted,
                     }}
-                    title={autoSaveError || l("修改会自动保存，原画布素材保持不变", "Changes save automatically. Source media on the canvas stays unchanged.")}
+                    title={autoSaveError || undefined}
                 >
                     {autoSaveStatus === "saving" || saving ? (
                         <>
@@ -400,19 +397,10 @@ export function CanvasTimelineInspector({
                     ) : (
                         <>
                             <Check className="size-3.5 shrink-0 text-emerald-500" aria-hidden="true" />
-                            <span>{l("已自动保存 · 原画布素材不变", "Auto-saved · Source media unchanged")}</span>
+                            <span>{l("已自动保存", "Auto-saved")}</span>
                         </>
                     )}
                 </div>
-                {audioOnlyTimeline ? (
-                    <span
-                        data-timeline-audio-only-hint="true"
-                        className="text-xs leading-[18px]"
-                        style={{ color: theme.node.muted }}
-                    >
-                        {l("当前仅含音频轨；单段音频裁剪可直接在画布音频节点点「裁剪/分段」", "Audio-only timeline. For single-clip trims, use Trim / Split directly on the audio node.")}
-                    </span>
-                ) : null}
                 <div className="timeline-actions ml-auto flex items-center gap-2">
                     {outputSettings}
                     {hasSecondaryExport ? (
@@ -434,7 +422,7 @@ export function CanvasTimelineInspector({
                                     className="timeline-export-caret"
                                     aria-label={l("更多导出方式", "More export options")}
                                     aria-haspopup="menu"
-                                    title={l("更多导出方式：可导出剪映 / CapCut 草稿或通用 FCPXML 工程包", "More export options: Jianying / CapCut drafts or FCPXML project")}
+                                    title={l("更多导出方式", "More export options")}
                                     icon={<ChevronDown className="size-3.5" />}
                                     disabled={exportDisabled || exporting}
                                 />

@@ -460,9 +460,9 @@ export function useCanvasVideoTools({
             pageUi.getState().setSelectedNodeIds(selection);
             pageUi.getState().setSelectedConnectionId(null);
             await operation.wait(persistMediaNodes(frameNodes, links, {}));
-            operation.run(() => progress.done(failedCount ? `已截取 ${frameNodes.length} 个关键帧，${failedCount} 个失败` : `已截取 ${frameNodes.length} 个关键帧并创建独立图片节点`));
+            operation.run(() => progress.done(failedCount ? `已截取 ${frameNodes.length} 个关键帧，${failedCount} 个失败` : `已截取 ${frameNodes.length} 个关键帧`));
             if (failedCount) message.warning(`${failedCount} 个时间点提取失败，其余画面已创建`);
-            else message.success(`已截取 ${frameNodes.length} 个关键帧，新图片节点已生成在视频右侧`);
+            else message.success(`已截取 ${frameNodes.length} 个关键帧`);
         } catch (error) {
             if (!operation.isCurrent()) return;
             const details = error instanceof Error ? error.message : "视频画面提取失败";
@@ -528,8 +528,8 @@ export function useCanvasVideoTools({
                     pageUi.getState().setSelectedNodeIds(selection);
                     pageUi.getState().setSelectedConnectionId(null);
                     await operation.wait(persistMediaNodes(frameNodes, links, {}));
-                    operation.run(() => progress.done("已提取上游无损尾帧并创建独立图片节点"));
-                    message.success("已提取上游无损尾帧，新图片节点已生成在视频右侧");
+                    operation.run(() => progress.done("已提取无损尾帧"));
+                    message.success("已提取无损尾帧");
                 } catch (error) {
                     if (!operation.isCurrent()) return;
                     const details = error instanceof Error ? error.message : "无损尾帧提取失败";
@@ -671,11 +671,11 @@ export function useCanvasVideoTools({
             setInlineVideoEditor(null);
             if (isSplit) {
                 operation.run(() => progress.done(`已拆分为 ${children.length} 个${mediaLabel}片段`));
-                message.success(`已拆分为 ${children.length} 个${mediaLabel}片段，原${mediaLabel}已保留`);
+                message.success(`已拆分为 ${children.length} 个${mediaLabel}片段`);
             } else {
                 const onlyRange = ranges[0]!;
                 operation.run(() => progress.done(`已生成 ${((onlyRange.endMs - onlyRange.startMs) / 1000).toFixed(2)} 秒剪辑${mediaLabel}`));
-                message.success(`已生成新的剪辑${mediaLabel}，原${mediaLabel}已保留`);
+                message.success(`已生成剪辑${mediaLabel}`);
             }
         } catch (error) {
             if (!operation.isCurrent()) return;
@@ -748,8 +748,8 @@ export function useCanvasVideoTools({
             pageUi.getState().setSelectedConnectionId(null);
             const savedAssets = await operation.wait(persistMediaNodes(outputs, links, {}));
             if (outputs.some((output) => !savedAssets.get(output.id))) throw new Error("分离结果尚未确认保存，请重试；不要将当前节点视为已保存的成品");
-            operation.run(() => progress.done("已生成并保存无声视频和独立音轨"));
-            message.success("已生成并保存无声视频和独立音轨，原视频已保留");
+            operation.run(() => progress.done("已分离无声视频与独立音轨"));
+            message.success("已分离无声视频与独立音轨");
         } catch (error) {
             if (!operation.isCurrent()) return;
             const details = error instanceof Error ? error.message : "音频提取失败";

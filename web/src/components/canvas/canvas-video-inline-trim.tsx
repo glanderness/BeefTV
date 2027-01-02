@@ -742,7 +742,7 @@ export function CanvasVideoInlineTrim({ node, busy, onCancel, onConfirm, onSplit
                         type="button"
                         className={`canvas-video-trim-confirm${isSplitMode ? " is-split" : ""}`}
                         aria-label={isSplitMode ? (splitRanges.length >= 2 ? `确认分段（生成 ${splitRanges.length} 段）` : "确认分段") : "确认剪辑"}
-                        title={isSplitMode ? (splitRanges.length >= 2 ? `按切点拆分为 ${splitRanges.length} 个独立${isAudio ? "音频" : "视频"}节点` : "请先在时间轴上添加至少一个切点") : (isAudio ? "生成剪辑音频（原音频保留）" : "生成剪辑片段")}
+                        title={isSplitMode ? (splitRanges.length >= 2 ? `按切点拆分为 ${splitRanges.length} 个独立${isAudio ? "音频" : "视频"}节点` : "请先在时间轴上添加至少一个切点") : (isAudio ? "生成剪辑音频" : "生成剪辑片段")}
                         disabled={busy || !durationMs || (isSplitMode && splitRanges.length < 2)}
                         onMouseDown={(event) => event.preventDefault()}
                         onClick={handleConfirm}

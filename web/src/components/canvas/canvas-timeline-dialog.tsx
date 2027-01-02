@@ -756,7 +756,6 @@ export function CanvasTimelineDialog({
     const selectedMediaClip = selectedClipId ? draft.clips.find((clip) => clip.id === selectedClipId && (clip.kind === "video" || clip.kind === "audio" || clip.kind === "image")) || null : null;
     const visibleMediaClips = getVisibleMediaClips(draft);
     const hasRenderableMedia = visibleMediaClips.length > 0;
-    const audioOnlyTimeline = hasRenderableMedia && visibleMediaClips.every((clip) => clip.kind === "audio");
     const hasSubtitleTargetNode = Boolean(selectedSubtitleClip?.nodeId && nodes.some((item) => item.id === selectedSubtitleClip.nodeId));
 
     const resetPlayheadToStart = useCallback(() => {
@@ -973,7 +972,6 @@ export function CanvasTimelineDialog({
                     autoSaveStatus={autoSaveStatus}
                     autoSaveError={autoSaveError}
                     onRetryAutoSave={retryAutoSave}
-                    audioOnlyTimeline={audioOnlyTimeline}
                     hasRenderableMedia={hasRenderableMedia} durationMs={durationMs}
                     exporting={exporting} exportPercent={exportPercent} exportDetail={exportDetail} finalizingExport={finalizingExport}
                     selectedCount={selectedClipIds.length} inlineFeedback={inlineFeedback} onDismissFeedback={dismissFeedback}

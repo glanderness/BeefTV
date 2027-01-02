@@ -262,7 +262,7 @@ test("supports audio inline waveform trim and split modes with audio labels", as
         await page.goto(`${server.url}?kind=audio&width=520&durationMs=45000`);
         await page.getByRole("dialog", { name: "音频片段剪辑" }).waitFor();
         await page.locator('[data-audio-trim-waveform="true"]').waitFor();
-        expect(await page.getByRole("button", { name: "确认剪辑" }).getAttribute("title")).toContain("原音频保留");
+        expect(await page.getByRole("button", { name: "确认剪辑" }).getAttribute("title")).toBe("生成剪辑音频");
 
         // Switch to split mode, verify waveform & audio prompt text, split in half, and confirm 2 audio segments.
         await page.getByRole("button", { name: "分段" }).click();
