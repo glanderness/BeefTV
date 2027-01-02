@@ -722,6 +722,9 @@ test("buildReverseDialectGroups exposes 4 primary tabs, overflow dialects, sub-v
     expect(overflowActive.activeInPrimaryTabs).toBe(false);
     expect(overflowActive.activeDisplayName).toBe("Wan 3.0");
 
+    expect(targetModelBarSummary("seedance-2.5")).not.toContain("填替换目标");
+    expect(targetModelBarSummary("minimax-h3-beeftv")).not.toContain("填替换目标");
+    expect(targetModelBarSummary("happywan")).not.toContain("填新场景");
     expect(targetModelBarSummary("seedance-2.5", { hasReplacement: true })).toContain("仅画面");
     expect(targetModelBarSummary("minimax-h3-beeftv", { hasReplacement: true })).toContain("参考生视频");
     expect(targetModelBarSummary("minimax-h3-beeftv", { preserveComposition: true })).toContain("图生音画");

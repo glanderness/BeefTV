@@ -178,7 +178,7 @@ export function targetModelDialectHint(rawModel: string): string {
         case "seedance-2.0":
             return "自动去除时间码改写为连贯画面叙述；原片超过 15 秒时自动拆为 Part 1 / Part 2。";
         case "happywan":
-            return "单段建议 ≤44.8s（45s 约 1–2 小时）：仅换主角走元素替换，明确换世界观/场景/画风自动切全能参考；欧美经典动画若遇上游风控请改走 Seedance 2.5 或 H3。";
+            return "单段建议 ≤44.8s（45s 约 1–2 小时，纯换主角/商品请用「元素替换」）；欧美经典动画若遇上游风控请改走 Seedance 2.5 或 H3。";
         case "kling-4.5":
             return "适合 45 秒内借壳重拍（大场面/情绪推进），仅支持图文与首尾帧，请勿连入参考视频。";
         case "kling-3.0":
@@ -202,14 +202,14 @@ export function targetModelBarSummary(
         case "seedance-2.5":
             if (preserve) return "30s 整数秒分镜 · 同机位重绘首帧模式，建组不自动连入原视频";
             if (replacing) return "30s 全能参考 · 建组自动连原片，换品默认切「仅画面」防串音";
-            return "30s 整数秒分镜 · 建组自动连原片参考运镜，填替换目标可一键换主角/商品";
+            return "30s 整数秒分镜 · 单段 ≤29.8s 自动连原片参考运镜";
         case "happywan":
             if (preserve) return "45s 图生重绘模式 · 先锁首帧再出片，不自动连入原视频";
-            return "45s @视频1 指令 · 只换主角走元素替换，填新场景自动切全能参考";
+            return "45s 连贯长镜 · 适配长镜分镜与全能参考（换角请用「元素替换」）";
         case "minimax-h3":
             if (preserve) return "15s 官方英文图生音画 · 先锁首帧再出片，不连参考视频";
             if (replacing) return "15s 官方英文参考生视频 · 6 段式参考替换，超 14.8 秒自动按换场分段";
-            return "15s 官方英文结构 · 填替换目标自动切参考生视频，勾「同机位首帧」切图生视频";
+            return "15s 官方英文结构 · 按模型语法编译提示词，勾「同机位首帧」切图生视频";
         case "kling-4.5":
             return "45s 借壳重拍 · 纯图文与首尾帧写法，建组不连参考视频";
         case "wan-3.0":
@@ -219,7 +219,7 @@ export function targetModelBarSummary(
         case "kling-3.0":
             return "15s 多镜分拍（Shot 1 / Shot 2）· 仅限自持 Key 或旧画布兼容";
         default:
-            return "通用结构化提示词 · 点上方模型标签可 ¥0 切换对应写法";
+            return "通用结构化提示词 · 点上方模型标签不重看原片切换对应写法";
     }
 }
 
