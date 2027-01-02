@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strconv"
 	"time"
 )
 
@@ -19,7 +20,7 @@ func isTranscodableVideoMime(mime string) bool {
 	}
 }
 
-func transcodeVideoReferenceToMP4(ctx context.Context, source io.ReaderAt, size int64) (*os.File, int64, error) {
+func transcodeVideoReferenceToMP4WithFPS(ctx context.Context, source io.ReaderAt, size int64, targetFPS float64) (*os.File, int64, error) {
 	ffmpeg, err := mediatools.ResolveFFmpeg()
 	if err != nil {
 		return nil, 0, err
@@ -51,12 +52,16 @@ func transcodeVideoReferenceToMP4(ctx context.Context, source io.ReaderAt, size 
 		}
 	}()
 
+	vf := "scale=max(2\\,trunc(iw/2)*2):max(2\\,trunc(ih/2)*2),setsar=1"
+	if targetFPS > 0 {
+		vf += ",fps=" + strconv.FormatFloat(targetFPS, 'f', -1, 64)
+	}
 	args := []string{
 		"-y", "-hide_banner", "-v", "error",
 		"-i", inPath,
 		"-map", "0:v:0",
 		"-map", "0:a:0?",
-		"-vf", "scale=max(2\\,trunc(iw/2)*2):max(2\\,trunc(ih/2)*2),setsar=1",
+		"-vf", vf,
 	}
 	args = append(args, mediatools.PreferredH264VideoArgs(ffmpeg, "veryfast", "20", "4M", "6M")...)
 	args = append(args,

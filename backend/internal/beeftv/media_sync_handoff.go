@@ -88,7 +88,7 @@ func (c *MediaClient) UploadFromSyncBlob(ctx context.Context, req SyncBlobUpload
 }
 
 func (c *MediaClient) tryUploadSyncBlobReference(ctx context.Context, ref LocalMediaReference) (string, bool, error) {
-	if c.ResolveSyncBlob == nil || ref.StorageKey == "" {
+	if c.ResolveSyncBlob == nil || ref.StorageKey == "" || (ref.Kind == "video" && ref.MinVideoFPS > 0) {
 		return "", false, nil
 	}
 	blob, ok := c.ResolveSyncBlob(ctx, ref.StorageKey)
@@ -106,7 +106,7 @@ func (c *MediaClient) tryUploadSyncBlobReference(ctx context.Context, ref LocalM
 	}
 	if (ref.Kind == "image" && isTranscodableImageMime(mime)) ||
 		(ref.Kind == "audio" && isTranscodableAudioMime(mime)) ||
-		(ref.Kind == "video" && isTranscodableVideoMime(mime)) {
+		(ref.Kind == "video" && (isTranscodableVideoMime(mime) || ref.MinVideoFPS > 0)) {
 		return "", false, nil
 	}
 	if ref.MaxBytes > 0 && blob.Bytes > ref.MaxBytes {

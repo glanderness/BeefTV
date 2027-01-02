@@ -22,6 +22,7 @@ const (
 	mediaFactIRVersion         = 1
 	maxFactIRChunkMs     int64 = 15000
 	minFactIRChunkMs     int64 = 4000
+	minFactIRTailMs      int64 = 2000
 	maxFactIRTotalMs     int64 = 180000
 	maxFactIRChunks            = 12
 	maxFactIRConcurrency       = 3
@@ -476,14 +477,19 @@ func planFactIRChunks(totalMs int64, cutsMs []int64) []MediaInterval {
 		remainingSlotsAfter := int64(maxFactIRChunks - len(chunks) - 1)
 		bestCut := int64(0)
 		for _, cut := range cutsMs {
-			// Only align to a scene cut if the remaining chunk budget still covers totalMs without truncating the tail.
-			if cut >= start+minFactIRChunkMs && cut <= limit && remainingSlotsAfter*maxFactIRChunkMs >= totalMs-cut {
+			// Only align to a scene cut if the remaining chunk budget still covers totalMs without truncating
+			// and does not strand a sub-2s micro-tail chunk that upstream VLM endpoints reject.
+			if cut >= start+minFactIRChunkMs && cut <= limit && totalMs-cut >= minFactIRTailMs && remainingSlotsAfter*maxFactIRChunkMs >= totalMs-cut {
 				bestCut = cut
 			}
 		}
 		end := limit
 		if bestCut > 0 {
 			end = bestCut
+		} else if remaining <= 2*maxFactIRChunkMs && totalMs-limit < minFactIRTailMs {
+			// Avoid stranding a tiny tail (e.g. 15.12s MP4 with 116ms AAC padding -> 15.0s + 0.12s)
+			// by balancing the final two chunks evenly while keeping both <= 15s and >= 7.5s.
+			end = start + remaining/2
 		}
 		chunks = append(chunks, MediaInterval{StartMs: start, EndMs: end})
 		start = end

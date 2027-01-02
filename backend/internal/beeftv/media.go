@@ -83,12 +83,13 @@ type MediaReference struct {
 }
 type LocalMediaReference struct {
 	MediaReference
-	StorageKey string
-	DataURL    string
-	MIME       string
-	Purpose    string
-	Bytes      int64
-	MaxBytes   int64
+	StorageKey  string
+	DataURL     string
+	MIME        string
+	Purpose     string
+	Bytes       int64
+	MaxBytes    int64
+	MinVideoFPS float64
 }
 type MediaRequest struct {
 	TaskRef   string `json:"task_ref"`

@@ -25,6 +25,68 @@ func ProbeCodecReader(source io.ReaderAt, size int64) string {
 	return codecFromMoov(payload)
 }
 
+// ProbeVideoFPSReader parses the average frame rate of the first video track
+// from a bounded MP4 moov box without loading mdat into memory.
+func ProbeVideoFPSReader(source io.ReaderAt, size int64) float64 {
+	_, moov, ok := readMoovBoxAt(source, size)
+	if !ok {
+		return 0
+	}
+	for _, track := range Payloads(moov, "trak") {
+		if TrackHandler(track) != "vide" {
+			continue
+		}
+		mdia := FirstPayload(track, 0, len(track), "mdia")
+		mdhd := FirstPayload(mdia, 0, len(mdia), "mdhd")
+		minf := FirstPayload(mdia, 0, len(mdia), "minf")
+		stbl := FirstPayload(minf, 0, len(minf), "stbl")
+		if len(mdhd) == 0 {
+			continue
+		}
+		var scaleAt int
+		switch mdhd[0] {
+		case 0:
+			scaleAt = 12
+		case 1:
+			scaleAt = 20
+		default:
+			continue
+		}
+		if len(mdhd) < scaleAt+4 {
+			continue
+		}
+		scale := binary.BigEndian.Uint32(mdhd[scaleAt : scaleAt+4])
+		if scale == 0 {
+			continue
+		}
+		stts := FirstPayload(stbl, 0, len(stbl), "stts")
+		if len(stts) < 8 {
+			continue
+		}
+		entries := uint64(binary.BigEndian.Uint32(stts[4:8]))
+		if entries > uint64((len(stts)-8)/8) {
+			continue
+		}
+		var samples, ticks float64
+		valid := true
+		for i := uint64(0); i < entries; i++ {
+			at := 8 + int(i)*8
+			count := binary.BigEndian.Uint32(stts[at : at+4])
+			delta := binary.BigEndian.Uint32(stts[at+4 : at+8])
+			if count > 0 && delta == 0 {
+				valid = false
+				break
+			}
+			samples += float64(count)
+			ticks += float64(count) * float64(delta)
+		}
+		if valid && ticks > 0 {
+			return samples * float64(scale) / ticks
+		}
+	}
+	return 0
+}
+
 func readMoovBoxAt(source io.ReaderAt, size int64) ([]byte, []byte, bool) {
 	if source == nil || size < 8 {
 		return nil, nil, false
