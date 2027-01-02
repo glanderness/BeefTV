@@ -9,8 +9,10 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateA
 import { nanoid } from "nanoid";
 
 import type { PanoramaGenerateConfig } from "@/components/canvas/canvas-panorama-config-modal";
-import type { VideoReversePromptSubmitOptions } from "@/components/canvas/canvas-video-reverse-prompt-dialog";
 import type { VideoSubtitleEraseSubmitOptions } from "@/components/canvas/video-subtitle-erase-dialog";
+import { defaultReverseTargetModel } from "@/lib/canvas/video-reverse-prompt";
+import { resolveConfiguredVideoReviewModel } from "@/lib/media-review-model";
+import { navigateToSettings } from "@/lib/settings-navigation";
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { canCanvasNodeAcceptGenerationTask } from "@/lib/canvas/canvas-generation-task-identity";
 import { imageMetadata } from "@/lib/canvas/canvas-generation-task-sync";
@@ -31,7 +33,7 @@ import { useEffectiveConfig } from "@/stores/use-config-store";
 import { isLocalExecutorSessionStop } from "@/services/local-executor-session";
 import { useCanvasOwnerLifetime } from "./canvas-owner-epoch";
 import { createCanvasMediaOperation } from "./canvas-media-operation";
-import { runCanvasVideoReversePrompt, spawnCanvasAnchorNodesFromReversePrompt, spawnCanvasCloneGroupFromReversePrompt, spawnCanvasVideoNodesFromReversePrompt } from "./canvas-video-reverse-prompt";
+import { runCanvasVideoReversePrompt, spawnCanvasAnchorNodesFromReversePrompt, spawnCanvasCloneGroupFromReversePrompt, spawnCanvasVideoNodesFromReversePrompt, type VideoReversePromptSubmitOptions } from "./canvas-video-reverse-prompt";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData } from "@/types/canvas";
 import type { StartCanvasUploadStatus } from "./use-canvas-upload";
 import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
@@ -79,9 +81,9 @@ export function useCanvasMediaTools({
     const [panoramaConfigNodeId, setPanoramaConfigNodeId] = useState<string | null>(null);
     const [subtitleEraseNodeId, setSubtitleEraseNodeId] = useState<string | null>(null);
     const [subtitleEraseInitialType, setSubtitleEraseInitialType] = useState<SmartEraseType>("subtitle");
-    const [videoReversePromptNodeId, setVideoReversePromptNodeId] = useState<string | null>(null);
     const [extractingAudioNodeId, setExtractingAudioNodeId] = useState<string | null>(null);
     const extractingAudioNodeRef = useRef(false);
+    const reversingVideoNodeIdsRef = useRef(new Set<string>());
     const projectIdRef = useRef(projectId);
     const depthObserversRef = useRef(new Set<AbortController>());
     const upscaleResourcePreparerRef = useRef<ReturnType<typeof createCachedUpscaleResourcePreparer> | null>(null);
@@ -92,8 +94,8 @@ export function useCanvasMediaTools({
     useEffect(() => {
         setPanoramaConfigNodeId(null);
         setSubtitleEraseNodeId(null);
-        setVideoReversePromptNodeId(null);
         extractingAudioNodeRef.current = false;
+        reversingVideoNodeIdsRef.current.clear();
         setExtractingAudioNodeId(null);
         upscaleResourcePreparerRef.current?.clear();
     }, [projectId]);
@@ -282,14 +284,6 @@ export function useCanvasMediaTools({
         setSubtitleEraseNodeId(node.id);
     }, []);
 
-    const openVideoReversePrompt = useCallback((node: CanvasNodeData) => {
-        if (node.type !== CanvasNodeType.Video || (!node.metadata?.content && !node.metadata?.storageKey)) {
-            message.warning("视频节点为空，无法反推提示词");
-            return;
-        }
-        setVideoReversePromptNodeId(node.id);
-    }, [message]);
-
     const submitVideoReversePrompt = useCallback(async (node: CanvasNodeData, options: VideoReversePromptSubmitOptions) => {
         await runCanvasVideoReversePrompt(node, options, {
             projectId,
@@ -305,6 +299,32 @@ export function useCanvasMediaTools({
             message,
         });
     }, [beginMediaOperation, connectionsRef, effectiveConfig, message, nodesRef, pageUi, persistMediaNodes, prepareUpscaleResource, projectId, setConnections, setNodes]);
+
+    const openVideoReversePrompt = useCallback((node: CanvasNodeData) => {
+        if (node.type !== CanvasNodeType.Video || (!node.metadata?.content && !node.metadata?.storageKey)) {
+            message.warning("视频节点为空，无法反推提示词");
+            return;
+        }
+        if (reversingVideoNodeIdsRef.current.has(node.id)) {
+            message.info("正在反推当前视频提示词，请稍候");
+            return;
+        }
+        if (!resolveConfiguredVideoReviewModel(effectiveConfig)) {
+            message.warning("请先在设置中启用支持视频理解的模型");
+            navigateToSettings({ section: "models" });
+            return;
+        }
+        reversingVideoNodeIdsRef.current.add(node.id);
+        void submitVideoReversePrompt(node, {
+            outputMode: "video_prompt",
+            targetModel: defaultReverseTargetModel(effectiveConfig),
+            includeNegative: true,
+            includeAudio: true,
+            separateLocks: true,
+        }).finally(() => {
+            reversingVideoNodeIdsRef.current.delete(node.id);
+        });
+    }, [effectiveConfig, message, submitVideoReversePrompt]);
 
     const spawnReversePromptVideoNodes = useCallback((textNode: CanvasNodeData) => {
         spawnCanvasVideoNodesFromReversePrompt(textNode, effectiveConfig, {
@@ -716,7 +736,6 @@ export function useCanvasMediaTools({
         clearDeletedSeedAudioNodes(removedIds);
         setPanoramaConfigNodeId(clear);
         setSubtitleEraseNodeId(clear);
-        setVideoReversePromptNodeId(clear);
     }, [clearDeletedImageNodes, clearDeletedSeedAudioNodes, clearDeletedVideoNodes]);
 
     return {
@@ -730,10 +749,7 @@ export function useCanvasMediaTools({
         subtitleEraseNodeId,
         subtitleEraseInitialType,
         setSubtitleEraseNodeId,
-        videoReversePromptNodeId,
-        setVideoReversePromptNodeId,
         openVideoReversePrompt,
-        submitVideoReversePrompt,
         spawnReversePromptVideoNodes,
         spawnReversePromptAnchorNodes,
         spawnReversePromptCloneGroup,

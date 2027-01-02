@@ -177,7 +177,7 @@ export function buildVideoRemixToolbarTools(node: CanvasNodeData, handlers: Vide
         {
             id: "video-reverse-prompt",
             label: l("反推提示词", "Reverse Prompt"),
-            description: l("提取原片镜头与节奏，零费用切换模型或一键搭好生成分组", "Extract shot pacing and camera facts, then switch models or build a workflow group at ¥0"),
+            description: l("免弹窗分析原片，¥0 切换各模型提示词并一键生成适配视频节点", "Analyze the clip directly, switch model dialects at ¥0, and spawn an adapted video node"),
             icon: null,
             group: "process" as const,
             order: 1,

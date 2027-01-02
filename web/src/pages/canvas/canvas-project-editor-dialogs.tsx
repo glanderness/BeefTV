@@ -57,7 +57,6 @@ const CanvasVersionCompareModal = lazy(() => import("@/components/canvas/canvas-
 const CanvasVideoFrameDialog = lazy(() => import("@/components/canvas/canvas-video-frame-dialog").then((module) => ({ default: module.CanvasVideoFrameDialog })));
 const CanvasVideoSubtitleEraseDialog = lazy(() => import("@/components/canvas/video-subtitle-erase-dialog").then((module) => ({ default: module.CanvasVideoSubtitleEraseDialog })));
 const CanvasSoundDialog = lazy(() => import("@/components/canvas/canvas-sound-dialog").then((module) => ({ default: module.CanvasSoundDialog })));
-const CanvasVideoReversePromptDialog = lazy(() => import("@/components/canvas/canvas-video-reverse-prompt-dialog").then((module) => ({ default: module.CanvasVideoReversePromptDialog })));
 const DirectorV2Workbench = lazy(() => import("@/components/canvas/director-v2/director-v2-workbench").then((module) => ({ default: module.DirectorV2Workbench })));
 const CanvasDrawingEditorModal = lazy(() => import("@/components/canvas/canvas-drawing-editor-modal").then((module) => ({ default: module.CanvasDrawingEditorModal })));
 
@@ -161,7 +160,6 @@ export function CanvasProjectEditorDialogs({
     const subtitleNode = findNode(dialogs.subtitleNodeId);
     const subtitleEraseNode = findNode(mediaTools.subtitleEraseNodeId);
     const soundNode = findNode(mediaTools.soundDialog?.nodeId ?? null);
-    const videoReversePromptNode = findNode(mediaTools.videoReversePromptNodeId);
     const timelineNode = findNode(dialogs.timelineNodeId);
     const frameNode = findNode(mediaTools.frameDialogNodeId);
     const characterNode = findNode(dialogs.characterReferenceNodeId);
@@ -260,7 +258,6 @@ export function CanvasProjectEditorDialogs({
                     />
                 </Suspense>
             ) : null}
-            {videoReversePromptNode ? <Suspense fallback={null}><CanvasVideoReversePromptDialog node={videoReversePromptNode} open onClose={() => mediaTools.setVideoReversePromptNodeId(null)} onConfirm={mediaTools.submitVideoReversePrompt} onFallbackLegacy={mediaTools.createImageReversePromptNodes} /></Suspense> : null}
             {frameNode ? <Suspense fallback={null}><CanvasVideoFrameDialog node={frameNode} open onClose={mediaTools.closeFrameDialog} onConfirm={params => { if (frameNode) void mediaTools.extractVideoFrames(frameNode, params); }} /></Suspense> : null}
             {dialogs.timelineOpen || timelineNode ? (
                 <Suspense fallback={null}>

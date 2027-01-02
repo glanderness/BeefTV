@@ -1,32 +1,35 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Select } from "@/components/ui/base/select";
-import { Copy, Film, ImagePlus, Layers3, LoaderCircle, SlidersHorizontal } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ChevronDown, Copy, Film, ImagePlus, Layers3, LoaderCircle, SlidersHorizontal } from "lucide-react";
 
 import { useCanvasNodeActions } from "@/components/canvas/canvas-node-action-context";
+import { Dropdown, type MenuItemType } from "@/components/ui/base/dropdown";
 import { Input } from "@/components/ui/base/input";
+import { useFeedback } from "@/components/ui/product/feedback";
 import { useCopyText } from "@/hooks/use-copy-text";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import {
+    buildReverseDialectGroups,
     buildReversePromptResultTitle,
-    buildReverseTargetModelOptions,
     FACT_OUTPUT_MODE_OPTIONS,
     inferTargetDialectFamily,
+    resolveWorkspaceVideoModelForTarget,
     reverseTargetModelDisplayName,
+    targetModelBarSummary,
 } from "@/lib/canvas/video-reverse-prompt";
 import { generationErrorMessage } from "@/lib/generation-error";
 import { compileMediaFacts, type FactOutputMode } from "@/services/api/operations";
 import { useEffectiveConfig } from "@/stores/use-config-store";
 import type { CanvasNodeData, CanvasVideoReversePromptState } from "@/types/canvas";
-import { useFeedback } from "@/components/ui/product/feedback";
 
 type CanvasReversePromptBarProps = {
     node: CanvasNodeData;
     theme: CanvasTheme;
     projectId?: string;
     readOnly?: boolean;
+    children?: ReactNode;
 };
 
-export function CanvasReversePromptBar({ node, theme, projectId, readOnly = false }: CanvasReversePromptBarProps) {
+export function CanvasReversePromptBar({ node, theme, projectId, readOnly = false, children }: CanvasReversePromptBarProps) {
     const state = node.metadata?.videoReversePrompt;
     const config = useEffectiveConfig();
     const {
@@ -53,37 +56,40 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
         abortRef.current?.abort();
     }, []);
 
-    const targetOptions = useMemo(() => buildReverseTargetModelOptions(config), [config]);
-    const targetSelectOptions = useMemo(() => {
-        const mapped = targetOptions.map((item) => ({
-            value: item.value,
-            label: item.configured ? item.label : `${item.label.split("（")[0] || item.label}（未配置）`,
-        }));
-        const currentValue = state?.targetModel?.trim();
-        if (currentValue && !mapped.some((item) => item.value === currentValue)) {
-            mapped.unshift({
-                value: currentValue,
-                label: reverseTargetModelDisplayName(config, currentValue) || currentValue,
-            });
-        }
-        return mapped;
-    }, [config, state?.targetModel, targetOptions]);
+    const dialectGroups = useMemo(
+        () => buildReverseDialectGroups(config, state?.targetModel),
+        [config, state?.targetModel],
+    );
 
-    if (!state?.factIR) return null;
+    if (!state?.factIR) return <>{children}</>;
 
     const showTargetModel = state.outputMode === "video_prompt" || state.outputMode === "frame_and_video";
     const showToggles = state.outputMode !== "fact_json";
     const partCount = state.compiled?.partCount ?? state.compiled?.parts?.length ?? 1;
-    const canSpawnGroup = !readOnly && showTargetModel && Boolean(spawnReversePromptCloneGroup || spawnReversePromptVideoNodes);
     const canSpawnVideo = !readOnly && showTargetModel && Boolean(spawnReversePromptVideoNodes);
+    const canSpawnGroup = !readOnly && showTargetModel && Boolean(spawnReversePromptCloneGroup);
     const hasAnchorFacts = (state.factIR.entities?.length ?? 0) > 0 || (state.factIR.locations?.length ?? 0) > 0;
     const canSpawnAnchors = !readOnly && Boolean(spawnReversePromptAnchorNodes);
     const dialectFamily = inferTargetDialectFamily(state.targetModel);
-    const showReplacementInput =
+    const supportsReplacement =
         !readOnly &&
         showTargetModel &&
         (dialectFamily === "seedance-2.5" || dialectFamily === "happywan" || dialectFamily === "minimax-h3");
+    const hasReplacement = Boolean(state.replacementSubject?.trim() || state.replacementSetting?.trim());
     const sourceTitle = node.title.split(" · ")[0] || "视频";
+    const activeModelLabel = dialectGroups.activeDisplayName || "视频";
+
+    const resolvedSpawnModel = resolveWorkspaceVideoModelForTarget(config, state.targetModel);
+    const resolvedSpawnDisplayName = reverseTargetModelDisplayName(config, resolvedSpawnModel) || activeModelLabel;
+    const activeDialectMatchesResolved =
+        Boolean(resolvedSpawnModel) && inferTargetDialectFamily(resolvedSpawnModel) === dialectGroups.activeFamily;
+
+    const dialectSummary = targetModelBarSummary(state.targetModel, {
+        preserveComposition: state.preserveComposition,
+        hasReplacement,
+    });
+
+    const hasAdvancedControls = !readOnly && (supportsReplacement || showTargetModel || showToggles || canSpawnGroup || canSpawnAnchors);
 
     const recompile = async (patch: Partial<CanvasVideoReversePromptState>): Promise<CanvasNodeData | null> => {
         if (readOnly || !updateNode) return null;
@@ -151,6 +157,58 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
         }
     };
 
+    const selectTargetModel = (nextModel: string) => {
+        if (!nextModel || nextModel === state.targetModel) return;
+        void recompile({ targetModel: nextModel });
+    };
+
+    const selectOutputMode = (nextMode: FactOutputMode) => {
+        if (nextMode === state.outputMode) return;
+        void recompile({ outputMode: nextMode });
+    };
+
+    const moreMenuItems: MenuItemType[] = [];
+    const overflowChildren: MenuItemType[] = dialectGroups.overflowGroups.map((group) => ({
+        key: group.defaultValue,
+        label: group.spec.shortName,
+        extra: group.configured ? group.spec.compactTag : `${group.spec.compactTag} · 未配置`,
+        onClick: () => selectTargetModel(group.defaultValue),
+    }));
+    for (const extraOpt of dialectGroups.extraConfiguredOptions) {
+        overflowChildren.push({
+            key: extraOpt.value,
+            label: extraOpt.label,
+            extra: "已启用",
+            onClick: () => selectTargetModel(extraOpt.value),
+        });
+    }
+    if (overflowChildren.length > 0) {
+        moreMenuItems.push({
+            type: "group",
+            key: "group-more-dialects",
+            label: "更多模型写法（¥0）",
+            children: overflowChildren,
+        });
+    }
+    const multiVariantModels = dialectGroups.groups.flatMap((group) =>
+        group.variants.length > 1 ? group.variants : [],
+    );
+    if (multiVariantModels.length > 0) {
+        if (moreMenuItems.length > 0) {
+            moreMenuItems.push({ type: "divider", key: "divider-variants" });
+        }
+        moreMenuItems.push({
+            type: "group",
+            key: "group-variants",
+            label: "已配置子版本",
+            children: multiVariantModels.map((variant) => ({
+                key: variant.value,
+                label: variant.label,
+                onClick: () => selectTargetModel(variant.value),
+            })),
+        });
+    }
+
     const toggleChip = (label: string, active: boolean, title: string, onClick: () => void) => (
         <button
             type="button"
@@ -158,7 +216,7 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
             aria-pressed={active}
             title={title}
             onClick={onClick}
-            className="rounded-[var(--r-sm)] border px-1.5 py-0.5 text-[11px] leading-tight transition-colors disabled:opacity-50"
+            className="h-6 rounded-[var(--r-sm)] border px-2 text-xs leading-none transition-colors disabled:opacity-50"
             style={{
                 background: active ? theme.accent.primarySoft : "transparent",
                 borderColor: active ? theme.accent.primary : theme.node.edge,
@@ -185,236 +243,367 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
         void recompile({ replacementSubject: nextSubj, replacementSetting: nextSetting });
     };
 
-    const handleSpawnPrimary = async () => {
-        let targetNode = node;
-        if (showReplacementInput && isDraftDirty()) {
+    const ensureDraftCompiled = async (): Promise<CanvasNodeData | null> => {
+        if (supportsReplacement && isDraftDirty()) {
             const nextSubj = replacementDraft.trim() || undefined;
             const nextSetting = settingDraft.trim() || undefined;
-            const updated = await recompile({ replacementSubject: nextSubj, replacementSetting: nextSetting });
-            if (!updated) return;
-            targetNode = updated;
+            return await recompile({ replacementSubject: nextSubj, replacementSetting: nextSetting });
         }
-        if (spawnReversePromptCloneGroup) {
-            spawnReversePromptCloneGroup(targetNode);
-            return;
-        }
+        return node;
+    };
+
+    const handleSpawnVideoNode = async () => {
+        const targetNode = await ensureDraftCompiled();
+        if (!targetNode) return;
         spawnReversePromptVideoNodes?.(targetNode);
     };
 
+    const handleSpawnGroup = async () => {
+        const targetNode = await ensureDraftCompiled();
+        if (!targetNode) return;
+        spawnReversePromptCloneGroup?.(targetNode);
+    };
+
+    const moreTriggerLabel = !dialectGroups.activeInPrimaryTabs
+        ? dialectGroups.activeDisplayName || "更多"
+        : "更多";
+
+    const stopCanvasBubble = {
+        onPointerDown: (event: React.PointerEvent) => event.stopPropagation(),
+        onMouseDown: (event: React.MouseEvent) => event.stopPropagation(),
+        onDoubleClick: (event: React.MouseEvent) => event.stopPropagation(),
+        onWheel: (event: React.WheelEvent) => event.stopPropagation(),
+        onKeyDown: (event: React.KeyboardEvent) => {
+            if (event.key === "Escape") {
+                if (advancedOpen) {
+                    event.stopPropagation();
+                    setAdvancedOpen(false);
+                }
+                return;
+            }
+            event.stopPropagation();
+        },
+    };
+
+    const ctaTargetLabel = activeDialectMatchesResolved ? activeModelLabel : resolvedSpawnDisplayName;
+    const primaryVideoCtaLabel = !resolvedSpawnModel
+        ? "未配置视频模型"
+        : activeDialectMatchesResolved
+          ? partCount > 1
+              ? `生成 ${partCount} 个 ${ctaTargetLabel} 视频节点`
+              : `生成 ${ctaTargetLabel} 视频节点`
+          : partCount > 1
+            ? `用 ${ctaTargetLabel} 生成 ${partCount} 个视频节点`
+            : `用 ${ctaTargetLabel} 生成视频节点`;
+    const primaryVideoCtaTitle = !resolvedSpawnModel
+        ? "请先在设置中启用至少一个视频模型，或直接复制上方提示词"
+        : activeDialectMatchesResolved
+          ? `按 ${activeModelLabel} 适配参数、连线与当前提示词创建视频节点（¥0，不会立即扣费）`
+          : `当前未启用 ${activeModelLabel}，点击后将使用已启用的 ${resolvedSpawnDisplayName} 创建视频节点（也可直接复制上方 ${activeModelLabel} 提示词）`;
+
     return (
-        <div
-            data-canvas-no-zoom
-            data-testid="canvas-reverse-prompt-bar"
-            className="shrink-0 space-y-1.5 border-b px-3 py-2 text-xs"
-            style={{ background: theme.node.panel, borderColor: theme.node.edge, color: theme.node.text }}
-            onPointerDown={(event) => event.stopPropagation()}
-            onMouseDown={(event) => event.stopPropagation()}
-            onDoubleClick={(event) => event.stopPropagation()}
-            onWheel={(event) => event.stopPropagation()}
-            onKeyDown={(event) => {
-                if (event.key !== "Escape") event.stopPropagation();
-            }}
-        >
-            {/* Row 1: Calm primary actions */}
-            <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex h-full w-full flex-col overflow-hidden">
+            {/* Top Bar: 1 clean row of target model tabs (¥0 instant switch) */}
+            <div
+                data-canvas-no-zoom
+                data-testid="canvas-reverse-prompt-bar"
+                className="flex shrink-0 items-center justify-between gap-1.5 border-b px-3 py-2 text-xs"
+                style={{ background: theme.node.panel, borderColor: theme.node.edge, color: theme.node.text }}
+                {...stopCanvasBubble}
+            >
                 {showTargetModel ? (
-                    <Select
-                        size="small"
-                        aria-label="目标视频模型方言"
-                        disabled={readOnly}
-                        popupMatchSelectWidth={false}
-                        className="min-w-[120px] max-w-[168px] flex-1"
-                        value={state.targetModel}
-                        onChange={(value) => void recompile({ targetModel: String(value) })}
-                        options={targetSelectOptions}
-                    />
-                ) : (
-                    <Select
-                        size="small"
-                        aria-label="反推输出形态"
-                        disabled={readOnly}
-                        popupMatchSelectWidth={false}
-                        className="min-w-[116px] flex-1"
-                        value={state.outputMode}
-                        onChange={(value) => void recompile({ outputMode: value as FactOutputMode })}
-                        options={FACT_OUTPUT_MODE_OPTIONS.map((item) => ({
-                            value: item.value,
-                            label: item.shortLabel,
-                        }))}
-                    />
-                )}
-                {compiling ? <LoaderCircle className="size-3.5 shrink-0 animate-spin" style={{ color: theme.accent.primary }} aria-label="正在重新编译" /> : null}
-                {canSpawnGroup ? (
-                    <button
-                        type="button"
-                        disabled={compiling}
-                        onClick={() => void handleSpawnPrimary()}
-                        className="inline-flex shrink-0 items-center gap-1 rounded-[var(--r-sm)] px-2.5 py-1 text-[11px] font-medium transition-opacity hover:opacity-90 disabled:opacity-50"
-                        style={{ background: theme.accent.primary, color: theme.accent.onPrimary }}
-                        title="自动创建含锚点图与 480p 试样视频草稿的可折叠生成分组并连好线，不会立即扣费"
+                    <div
+                        role="tablist"
+                        aria-label="目标视频模型写法"
+                        className="flex min-w-0 flex-wrap items-center gap-1"
                     >
-                        <Layers3 className="size-3" />
-                        <span>一键搭好生成分组（¥0）</span>
-                    </button>
+                        {dialectGroups.primaryTabs.map((group) => {
+                            const active = dialectGroups.activeFamily === group.spec.family;
+                            return (
+                                <button
+                                    key={group.spec.family}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={active}
+                                    disabled={readOnly || compiling}
+                                    onClick={() => selectTargetModel(group.defaultValue)}
+                                    title={`${group.spec.shortName}（¥0 秒切）· ${targetModelBarSummary(group.defaultValue, { preserveComposition: state.preserveComposition, hasReplacement })}${group.configured ? "" : "（当前未配置，可预览写法）"}`}
+                                    className="inline-flex h-7 items-center rounded-[var(--r-sm)] border px-1.5 text-xs font-medium whitespace-nowrap transition-colors disabled:opacity-50"
+                                    style={{
+                                        background: active ? theme.accent.primarySoft : "transparent",
+                                        borderColor: active ? theme.accent.primary : theme.node.edge,
+                                        color: active
+                                            ? theme.accent.primary
+                                            : group.configured
+                                              ? theme.node.text
+                                              : theme.node.muted,
+                                    }}
+                                >
+                                    {group.spec.shortName}
+                                </button>
+                            );
+                        })}
+                        <Dropdown
+                            trigger={["click"]}
+                            placement="bottomRight"
+                            disabled={readOnly || compiling}
+                            menu={{
+                                "aria-label": "更多视频模型写法",
+                                items: moreMenuItems,
+                                selectedKeys: [state.targetModel],
+                            }}
+                        >
+                            <button
+                                type="button"
+                                data-testid="reverse-prompt-more-models"
+                                disabled={readOnly || compiling}
+                                aria-pressed={!dialectGroups.activeInPrimaryTabs}
+                                title="切换更多模型写法或子版本（¥0）"
+                                className="inline-flex h-7 items-center gap-0.5 rounded-[var(--r-sm)] border px-1.5 text-xs font-medium whitespace-nowrap transition-colors disabled:opacity-50"
+                                style={{
+                                    background: !dialectGroups.activeInPrimaryTabs ? theme.accent.primarySoft : "transparent",
+                                    borderColor: !dialectGroups.activeInPrimaryTabs ? theme.accent.primary : theme.node.edge,
+                                    color: !dialectGroups.activeInPrimaryTabs ? theme.accent.primary : theme.node.muted,
+                                }}
+                            >
+                                <span>{moreTriggerLabel}</span>
+                                <ChevronDown className="size-3 shrink-0" />
+                            </button>
+                        </Dropdown>
+                    </div>
+                ) : (
+                    <div
+                        role="tablist"
+                        aria-label="反推输出形态"
+                        className="flex min-w-0 flex-wrap items-center gap-1"
+                    >
+                        {FACT_OUTPUT_MODE_OPTIONS.map((item) => {
+                            const active = state.outputMode === item.value;
+                            return (
+                                <button
+                                    key={item.value}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={active}
+                                    disabled={readOnly || compiling}
+                                    onClick={() => selectOutputMode(item.value)}
+                                    title={item.description}
+                                    className="inline-flex h-7 items-center rounded-[var(--r-sm)] border px-1.5 text-xs font-medium whitespace-nowrap transition-colors disabled:opacity-50"
+                                    style={{
+                                        background: active ? theme.accent.primarySoft : "transparent",
+                                        borderColor: active ? theme.accent.primary : theme.node.edge,
+                                        color: active ? theme.accent.primary : theme.node.text,
+                                    }}
+                                >
+                                    {item.shortLabel}
+                                </button>
+                            );
+                        })}
+                    </div>
+                )}
+
+                {compiling ? (
+                    <LoaderCircle
+                        className="size-3.5 shrink-0 animate-spin"
+                        style={{ color: theme.accent.primary }}
+                        aria-label="正在重新编译"
+                    />
                 ) : null}
-                <button
-                    type="button"
-                    aria-expanded={advancedOpen}
-                    aria-pressed={advancedOpen}
-                    onClick={() => setAdvancedOpen((prev) => !prev)}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-[var(--r-sm)] border px-2 py-1 text-[11px] transition-colors"
-                    style={{
-                        background: advancedOpen ? theme.accent.primarySoft : "transparent",
-                        borderColor: advancedOpen ? theme.accent.primary : theme.node.edge,
-                        color: advancedOpen ? theme.accent.primary : theme.node.text,
-                    }}
-                    title="展开输出形态、负向/音效/角色锁开关及单独建草稿按钮"
-                >
-                    <SlidersHorizontal className="size-3" />
-                    <span>高级</span>
-                </button>
-                <button
-                    type="button"
-                    aria-label="复制反推内容"
-                    title="复制反推内容"
-                    onClick={() => copyText(node.metadata?.content || "", "反推内容已复制")}
-                    className="grid size-6 shrink-0 place-items-center rounded-[var(--r-sm)] border transition-opacity hover:opacity-85"
-                    style={{ borderColor: theme.node.edge, color: theme.node.text }}
-                >
-                    <Copy className="size-3" />
-                </button>
             </div>
 
-            {/* Row 2: Paired hero/product & setting/style replacement */}
-            {showReplacementInput ? (
-                <div className="flex items-center gap-1.5">
-                    <Input
-                        size="sm"
-                        aria-label="替换主角或商品"
-                        value={replacementDraft}
-                        onChange={(event) => setReplacementDraft(event.target.value)}
-                        onKeyDown={(event) => {
-                            event.stopPropagation();
-                            if (event.key === "Enter" && !event.nativeEvent.isComposing) applyReplacementDraft();
-                        }}
-                        placeholder="替换主角/商品"
-                    />
-                    <Input
-                        size="sm"
-                        aria-label="换新场景或画风"
-                        value={settingDraft}
-                        onChange={(event) => setSettingDraft(event.target.value)}
-                        onKeyDown={(event) => {
-                            event.stopPropagation();
-                            if (event.key === "Enter" && !event.nativeEvent.isComposing) applyReplacementDraft();
-                        }}
-                        placeholder="换新场景/画风（选填）"
-                    />
-                    <button
-                        type="button"
-                        disabled={compiling}
-                        onClick={applyReplacementDraft}
-                        className="shrink-0 rounded-[var(--r-sm)] border px-2 py-1 text-[11px] font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
-                        style={{ borderColor: theme.node.edge, color: theme.node.text }}
-                        title="基于已缓存的视听事实 ¥0 重新编译提示词"
+            {/* Middle Body: Prompt text gets the main space; data-canvas-wheel-scroll lets wheel scroll text cleanly */}
+            <div data-canvas-wheel-scroll className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                {children}
+            </div>
+
+            {/* Bottom Footer: Primary "Spawn Adapted Video Node" CTA + quiet options & copy */}
+            <div
+                data-canvas-no-zoom
+                data-testid="canvas-reverse-prompt-footer"
+                className="shrink-0 space-y-2 border-t px-3 py-2 text-xs"
+                style={{ background: theme.node.panel, borderColor: theme.node.edge, color: theme.node.text }}
+                {...stopCanvasBubble}
+            >
+                {hasAdvancedControls && advancedOpen ? (
+                    <div
+                        data-canvas-keyboard-scope
+                        data-testid="canvas-reverse-prompt-advanced"
+                        className="space-y-2 rounded-[var(--r-sm)] border px-2.5 py-2"
+                        style={{ borderColor: theme.node.edge, background: theme.spatial.surface }}
                     >
-                        应用
-                    </button>
-                </div>
-            ) : null}
-
-            {/* Multi-part split warning stays visible */}
-            {showTargetModel && partCount > 1 ? (
-                <div className="text-[11px] leading-snug" style={{ color: theme.node.muted }}>
-                    提示：已按模型时长拆为 {partCount} 段草稿；不会自动切分原片，请先用「处理 → 视频裁剪 → 分段」切开后再手动连入对应片段。
-                </div>
-            ) : null}
-
-            {/* Collapsible advanced controls */}
-            {advancedOpen ? (
-                <div
-                    data-testid="canvas-reverse-prompt-advanced"
-                    className="space-y-2 rounded-[var(--r-sm)] border px-2.5 py-2"
-                    style={{ borderColor: theme.node.edge, background: theme.spatial.surface }}
-                >
-                    <div className="flex flex-wrap items-center justify-between gap-1.5">
-                        {showTargetModel ? (
-                            <Select
-                                size="small"
-                                aria-label="高级：反推输出形态"
-                                disabled={readOnly}
-                                popupMatchSelectWidth={false}
-                                className="min-w-[112px]"
-                                value={state.outputMode}
-                                onChange={(value) => void recompile({ outputMode: value as FactOutputMode })}
-                                options={FACT_OUTPUT_MODE_OPTIONS.map((item) => ({
-                                    value: item.value,
-                                    label: item.shortLabel,
-                                }))}
-                            />
-                        ) : <span />}
-                        <span
-                            className="inline-flex items-center gap-1 rounded-[var(--r-sm)] px-1.5 py-0.5 text-[11px] font-medium tabular-nums"
-                            style={{ background: theme.accent.primarySoft, color: theme.accent.primary }}
-                            title="基于已提取的视听笔记重新编排，切换模型与修改替换目标不再重看视频、不产生费用"
-                        >
-                            <span>切换模型 · ¥0</span>
-                        </span>
-                    </div>
-
-                    {showToggles ? (
-                        <div className="flex flex-wrap items-center gap-1">
-                            {toggleChip("负向", state.includeNegative, "自动补充无字幕、无水印等负向约束", () => void recompile({ includeNegative: !state.includeNegative }))}
-                            {toggleChip("音效与配乐", state.includeAudio, "保留提取到的音效与配乐描述；关闭后仅输出纯画面提示词", () => void recompile({ includeAudio: !state.includeAudio }))}
-                            {toggleChip("角色锁", state.separateLocks, "把角色、场景与风格拆成独立锁定块，便于核对", () => void recompile({ separateLocks: !state.separateLocks }))}
-                            {showTargetModel ? toggleChip("同机位首帧", Boolean(state.preserveComposition), "切为图生重绘首帧模式，开启后不再自动连入原视频直连", () => void recompile({ preserveComposition: !state.preserveComposition })) : null}
-                        </div>
-                    ) : (
-                        <div className="text-[11px]" style={{ color: theme.node.muted }}>
-                            {(state.factIR.shots ?? []).length} 镜头 · {Math.round(state.factIR.mediaMeta.analyzedSec || state.factIR.mediaMeta.durationSec)}s 事实缓存
-                        </div>
-                    )}
-
-                    {canSpawnAnchors || canSpawnVideo ? (
-                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                            {canSpawnAnchors ? (
-                                <button
-                                    type="button"
-                                    disabled={compiling || !hasAnchorFacts}
-                                    onClick={() => spawnReversePromptAnchorNodes?.(node)}
-                                    className="inline-flex items-center gap-1 rounded-[var(--r-sm)] border px-2 py-0.5 text-[11px] transition-opacity hover:opacity-85 disabled:opacity-50"
-                                    style={{ borderColor: theme.node.edge, color: theme.node.text }}
-                                    title={hasAnchorFacts ? "仅创建角色与纯空景锚点图草稿（¥0）" : "未识别到可单独提取的角色或空景场景"}
-                                >
-                                    <ImagePlus className="size-3" />
-                                    <span>仅建锚点图草稿（¥0）</span>
-                                </button>
-                            ) : null}
-                            {canSpawnVideo ? (
+                        {supportsReplacement ? (
+                            <div className="flex items-center gap-1.5" data-testid="canvas-reverse-prompt-replace-row">
+                                <Input
+                                    size="sm"
+                                    aria-label="替换主角或商品"
+                                    value={replacementDraft}
+                                    onChange={(event) => setReplacementDraft(event.target.value)}
+                                    onKeyDown={(event) => {
+                                        if (event.key === "Escape") {
+                                            event.stopPropagation();
+                                            setAdvancedOpen(false);
+                                            return;
+                                        }
+                                        event.stopPropagation();
+                                        if (event.key === "Enter" && !event.nativeEvent.isComposing) applyReplacementDraft();
+                                    }}
+                                    placeholder="替换主角/商品"
+                                />
+                                <Input
+                                    size="sm"
+                                    aria-label="换新场景或画风"
+                                    value={settingDraft}
+                                    onChange={(event) => setSettingDraft(event.target.value)}
+                                    onKeyDown={(event) => {
+                                        if (event.key === "Escape") {
+                                            event.stopPropagation();
+                                            setAdvancedOpen(false);
+                                            return;
+                                        }
+                                        event.stopPropagation();
+                                        if (event.key === "Enter" && !event.nativeEvent.isComposing) applyReplacementDraft();
+                                    }}
+                                    placeholder="换新场景/画风（选填）"
+                                />
                                 <button
                                     type="button"
                                     disabled={compiling}
-                                    onClick={() => spawnReversePromptVideoNodes?.(node)}
-                                    className="inline-flex items-center gap-1 rounded-[var(--r-sm)] border px-2 py-0.5 text-[11px] transition-opacity hover:opacity-85 disabled:opacity-50"
+                                    onClick={applyReplacementDraft}
+                                    className="h-7 shrink-0 rounded-[var(--r-sm)] border px-2.5 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
                                     style={{ borderColor: theme.node.edge, color: theme.node.text }}
-                                    title="仅创建待生成视频草稿节点（¥0）"
                                 >
-                                    <Film className="size-3" />
-                                    <span>{partCount > 1 ? `仅建 ${partCount} 个视频草稿（¥0）` : "仅建视频草稿（¥0）"}</span>
+                                    应用
                                 </button>
-                            ) : null}
-                        </div>
-                    ) : null}
+                            </div>
+                        ) : null}
 
-                    {showTargetModel && (dialectFamily === "seedance-2.5" || dialectFamily === "happywan") ? (
-                        <div className="text-[11px] leading-snug" style={{ color: theme.node.muted }}>
-                            {dialectFamily === "seedance-2.5"
-                                ? "提示：Seedance 2.5 / Flash 默认静音，要声请开「有声」；换语种或声线请先音视频分离。"
-                                : "提示：HappyWan 45s 约 1–2 小时；换语种或声线请先音视频分离。"}
-                        </div>
-                    ) : null}
+                        {showTargetModel ? (
+                            <div className="flex flex-wrap items-center gap-1">
+                                {FACT_OUTPUT_MODE_OPTIONS.map((item) => {
+                                    const active = state.outputMode === item.value;
+                                    return (
+                                        <button
+                                            key={item.value}
+                                            type="button"
+                                            disabled={readOnly || compiling}
+                                            aria-pressed={active}
+                                            onClick={() => selectOutputMode(item.value)}
+                                            className="h-6 rounded-[var(--r-sm)] border px-2 text-xs leading-none transition-colors disabled:opacity-50"
+                                            style={{
+                                                background: active ? theme.accent.primarySoft : "transparent",
+                                                borderColor: active ? theme.accent.primary : theme.node.edge,
+                                                color: active ? theme.accent.primary : theme.node.muted,
+                                            }}
+                                        >
+                                            {item.shortLabel}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        ) : null}
+
+                        {showToggles ? (
+                            <div className="flex flex-wrap items-center gap-1">
+                                {toggleChip("负向", state.includeNegative, "自动补充无字幕、无水印等负向约束", () => void recompile({ includeNegative: !state.includeNegative }))}
+                                {toggleChip("音效与配乐", state.includeAudio, "保留提取到的音效与配乐描述；关闭后仅输出纯画面提示词", () => void recompile({ includeAudio: !state.includeAudio }))}
+                                {toggleChip("角色锁", state.separateLocks, "把角色、场景与风格拆成独立锁定块，便于核对", () => void recompile({ separateLocks: !state.separateLocks }))}
+                                {showTargetModel ? toggleChip("同机位首帧", Boolean(state.preserveComposition), "切为图生重绘首帧模式，开启后不再自动连入原视频直连", () => void recompile({ preserveComposition: !state.preserveComposition })) : null}
+                            </div>
+                        ) : null}
+
+                        {canSpawnGroup || canSpawnAnchors ? (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                {canSpawnGroup ? (
+                                    <button
+                                        type="button"
+                                        disabled={compiling}
+                                        onClick={() => void handleSpawnGroup()}
+                                        className="inline-flex h-6 items-center gap-1 rounded-[var(--r-sm)] border px-2 text-xs transition-opacity hover:opacity-85 disabled:opacity-50"
+                                        style={{ borderColor: theme.node.edge, color: theme.node.text }}
+                                        title="连同角色/场景锚点图和视频草稿一起搭成分组（¥0）"
+                                    >
+                                        <Layers3 className="size-3" />
+                                        <span>搭好锚点分组</span>
+                                    </button>
+                                ) : null}
+                                {canSpawnAnchors ? (
+                                    <button
+                                        type="button"
+                                        disabled={compiling || !hasAnchorFacts}
+                                        onClick={() => spawnReversePromptAnchorNodes?.(node)}
+                                        className="inline-flex h-6 items-center gap-1 rounded-[var(--r-sm)] border px-2 text-xs transition-opacity hover:opacity-85 disabled:opacity-50"
+                                        style={{ borderColor: theme.node.edge, color: theme.node.text }}
+                                    >
+                                        <ImagePlus className="size-3" />
+                                        <span>仅建锚点图</span>
+                                    </button>
+                                ) : null}
+                            </div>
+                        ) : null}
+
+                        {showTargetModel ? (
+                            <div className="text-xs leading-[18px]" style={{ color: theme.node.muted }}>
+                                {dialectSummary}（切换模型与形态不重看视频，¥0）
+                            </div>
+                        ) : null}
+                    </div>
+                ) : null}
+
+                <div className="flex items-center justify-between gap-2">
+                    {canSpawnVideo ? (
+                        <button
+                            type="button"
+                            data-testid="reverse-prompt-spawn-video"
+                            disabled={compiling || !resolvedSpawnModel}
+                            onClick={() => void handleSpawnVideoNode()}
+                            className="inline-flex h-7 min-w-0 items-center gap-1.5 rounded-[var(--r-sm)] px-2.5 text-xs font-medium transition-opacity hover:opacity-90 disabled:opacity-50"
+                            style={{ background: theme.accent.primary, color: theme.accent.onPrimary }}
+                            title={primaryVideoCtaTitle}
+                        >
+                            <Film className="size-3.5 shrink-0" />
+                            <span className="truncate">{primaryVideoCtaLabel}</span>
+                        </button>
+                    ) : (
+                        <span className="text-xs leading-[18px]" style={{ color: theme.node.muted }}>
+                            {readOnly
+                                ? `${(state.factIR.shots ?? []).length} 镜头反推结果`
+                                : `${(state.factIR.shots ?? []).length} 镜头 · 点「视频提示词」可切回生片`}
+                        </span>
+                    )}
+
+                    <div className="flex shrink-0 items-center gap-1">
+                        {hasAdvancedControls ? (
+                            <button
+                                type="button"
+                                data-testid="reverse-prompt-advanced-toggle"
+                                aria-label="更多选项"
+                                aria-expanded={advancedOpen}
+                                aria-pressed={advancedOpen || hasReplacement}
+                                onClick={() => setAdvancedOpen((prev) => !prev)}
+                                className="grid size-7 shrink-0 place-items-center rounded-[var(--r-sm)] border transition-colors"
+                                style={{
+                                    background: advancedOpen || hasReplacement ? theme.accent.primarySoft : "transparent",
+                                    borderColor: advancedOpen || hasReplacement ? theme.accent.primary : theme.node.edge,
+                                    color: advancedOpen || hasReplacement ? theme.accent.primary : theme.node.text,
+                                }}
+                                title="输出形态、替换主角/场景、开关与锚点分组"
+                            >
+                                <SlidersHorizontal className="size-3.5" />
+                            </button>
+                        ) : null}
+                        <button
+                            type="button"
+                            aria-label="复制反推内容"
+                            title="复制反推内容"
+                            onClick={() => copyText(node.metadata?.content || "", "反推内容已复制")}
+                            className="grid size-7 shrink-0 place-items-center rounded-[var(--r-sm)] border transition-opacity hover:opacity-85"
+                            style={{ borderColor: theme.node.edge, color: theme.node.text }}
+                        >
+                            <Copy className="size-3.5" />
+                        </button>
+                    </div>
                 </div>
-            ) : null}
+            </div>
         </div>
     );
 }
