@@ -74,7 +74,12 @@ function Harness() {
         nodesRef, selectedNodeIdsRef, setViewport, setVirtualizationViewport,
     });
     // Canvas load restores the saved camera through setViewport, not the controller.
-    Object.assign(window, { viewportProbe: () => ({ viewport, virtualizationViewport, live: viewportRef.current, nodeRenders, actionContextCount: seenActionsRef.current.size }), restoreViewport: (next: ViewportTransform) => { viewportRef.current = next; setViewport(next); } });
+    Object.assign(window, {
+        viewportProbe: () => ({ viewport, virtualizationViewport, live: viewportRef.current, nodeRenders, actionContextCount: seenActionsRef.current.size }),
+        restoreViewport: (next: ViewportTransform) => { viewportRef.current = next; setViewport(next); },
+        setNodesForProbe: (next: CanvasNodeData[]) => { nodesRef.current = next; },
+        followProbe: (ids: string[], options?: Parameters<typeof controller.followCanvasNodes>[1]) => controller.followCanvasNodes(ids, options),
+    });
     return <InfiniteCanvas containerRef={containerRef} viewport={viewport} onViewportChange={controller.handleViewportChange} onViewportPreviewChange={controller.handleViewportPreviewChange}>
         <CanvasNodeActionContext.Provider value={nodeActions}>
             <Node scale={viewport.k} />

@@ -109,5 +109,54 @@ test("视口裁剪持续更新，倍率仅在手势结束提交且保持准确�
         expect(scoped.next.titleWidth).toBeCloseTo(100, 2);
         expect(scoped.next.inverse.trim()).toBe("10");
         expect(scoped.next.selectionInverse.trim()).toBe("10");
+
+        // PR 1 camera sovereignty: default follow preserves k=0.11; explicit fit (Agent Follow) zooms in.
+        await page.reload();
+        await page.locator("#node").waitFor({ timeout: 5000 });
+        const sovereignty = await page.evaluate(async () => {
+            const w = window as unknown as {
+                viewportProbe(): any;
+                restoreViewport(next: { x: number; y: number; k: number }): void;
+                setNodesForProbe(next: any[]): void;
+                followProbe(ids: string[], options?: any): boolean;
+            };
+            const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+            const nodes = [
+                { id: "in-view", type: "image", title: "in-view", position: { x: 100, y: 100 }, width: 640, height: 360 },
+                { id: "off-view", type: "image", title: "off-view", position: { x: 10000, y: 100 }, width: 640, height: 360 },
+                { id: "oversized", type: "image", title: "oversized", position: { x: 0, y: 0 }, width: 2400, height: 1200 },
+            ];
+            w.setNodesForProbe(nodes);
+            w.restoreViewport({ x: 200, y: 150, k: 0.11 });
+            await wait(80);
+            let inViewCompleted = false;
+            w.followProbe(["in-view"], { durationMs: 120, onComplete: () => { inViewCompleted = true; } });
+            await wait(120);
+            const afterInView = w.viewportProbe().live;
+
+            w.followProbe(["off-view"], { durationMs: 120 });
+            await wait(320);
+            const afterOffView = w.viewportProbe().live;
+
+            w.restoreViewport({ x: 0, y: 0, k: 1 });
+            await wait(80);
+            w.followProbe(["oversized"], { durationMs: 120 });
+            await wait(320);
+            const afterOversized = w.viewportProbe().live;
+
+            w.restoreViewport({ x: 200, y: 150, k: 0.11 });
+            await wait(80);
+            w.followProbe(["in-view"], { zoomPolicy: "fit", durationMs: 120 });
+            await wait(320);
+            const afterAgentFit = w.viewportProbe().live;
+
+            return { inViewCompleted, afterInView, afterOffView, afterOversized, afterAgentFit };
+        });
+        expect(sovereignty.inViewCompleted).toBe(true);
+        expect(sovereignty.afterInView).toEqual({ x: 200, y: 150, k: 0.11 });
+        expect(sovereignty.afterOffView.k).toBeCloseTo(0.11, 4);
+        expect(sovereignty.afterOffView.x).toBeLessThan(200);
+        expect(sovereignty.afterOversized.k).toBeLessThan(0.5);
+        expect(sovereignty.afterAgentFit.k).toBeGreaterThan(0.5);
     } finally { await browser.close(); server.stop(true); }
 }, 30000);

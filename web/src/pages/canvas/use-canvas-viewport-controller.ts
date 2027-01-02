@@ -10,7 +10,18 @@ import { sameCanvasViewport } from "@/lib/canvas/canvas-leafer-viewport";
 import { canvasGestureRenderPadding, CANVAS_VIRTUALIZATION_REFRESH_INTERVAL_MS, shouldRefreshCanvasVirtualization, type CanvasVirtualizationViewport } from "@/lib/canvas/canvas-viewport-render-sync";
 import { CanvasNodeType, type CanvasNodeData, type Position, type ViewportTransform } from "@/types/canvas";
 import { useCanvasViewportTransition } from "./use-canvas-viewport-transition";
+import { boundsVisibleViewport } from "./canvas-viewport-safe-area";
 import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
+
+export type FollowCanvasNodesOptions = {
+    force?: boolean;
+    padding?: number;
+    maxScale?: number;
+    durationMs?: number;
+    arc?: boolean;
+    zoomPolicy?: "preserve" | "fit";
+    onComplete?: () => void;
+};
 
 export type FocusCanvasNodeOptions = {
     openPromptPanel?: boolean;
@@ -173,7 +184,7 @@ export function useCanvasViewportController({
 
     const followCanvasNodes = useCallback((
         nodeIds: readonly string[],
-        options?: { force?: boolean; padding?: number; maxScale?: number; durationMs?: number; arc?: boolean; onComplete?: () => void },
+        options?: FollowCanvasNodesOptions,
     ) => {
         if (!nodeIds.length) return false;
         const wanted = new Set(nodeIds);
@@ -183,31 +194,50 @@ export function useCanvasViewportController({
         const bounds = getCanvasNodesBounds(targetNodes);
         if (!bounds) return false;
         const cur = viewportRef.current;
-        const margin = 56;
-        const screenLeft = bounds.left * cur.k + cur.x;
-        const screenRight = bounds.right * cur.k + cur.x;
-        const screenTop = bounds.top * cur.k + cur.y;
-        const screenBottom = bounds.bottom * cur.k + cur.y;
-        const comfortablyVisible =
-            !options?.force &&
-            cur.k >= 0.52 &&
-            cur.k <= 1.35 &&
-            screenLeft >= margin &&
-            screenRight <= size.width - margin &&
-            screenTop >= margin &&
-            screenBottom <= size.height - margin;
-        if (comfortablyVisible) {
-            options?.onComplete?.();
-            return true;
-        }
-        const target = viewportForBounds(bounds, size, { padding: options?.padding ?? 120, maxScale: options?.maxScale ?? 1.05 });
-        const alreadyAtTarget =
-            Math.abs(cur.x - target.x) < 1 &&
-            Math.abs(cur.y - target.y) < 1 &&
-            Math.abs(cur.k - target.k) < 0.001;
-        if (alreadyAtTarget) {
-            options?.onComplete?.();
-            return true;
+        const zoomPolicy = options?.zoomPolicy ?? "preserve";
+        let target: ViewportTransform;
+        if (zoomPolicy === "preserve") {
+            const pad = options?.padding ?? 64;
+            const preserved = boundsVisibleViewport({
+                bounds,
+                current: cur,
+                viewportSize: size,
+                padding: pad,
+                paddingTop: Math.max(pad, 112),
+                paddingBottom: Math.max(pad, 96),
+            });
+            if (!preserved) {
+                options?.onComplete?.();
+                return true;
+            }
+            target = preserved;
+        } else {
+            const margin = 56;
+            const screenLeft = bounds.left * cur.k + cur.x;
+            const screenRight = bounds.right * cur.k + cur.x;
+            const screenTop = bounds.top * cur.k + cur.y;
+            const screenBottom = bounds.bottom * cur.k + cur.y;
+            const comfortablyVisible =
+                !options?.force &&
+                cur.k >= 0.52 &&
+                cur.k <= 1.35 &&
+                screenLeft >= margin &&
+                screenRight <= size.width - margin &&
+                screenTop >= margin &&
+                screenBottom <= size.height - margin;
+            if (comfortablyVisible) {
+                options?.onComplete?.();
+                return true;
+            }
+            target = viewportForBounds(bounds, size, { padding: options?.padding ?? 120, maxScale: options?.maxScale ?? 1.05 });
+            const alreadyAtTarget =
+                Math.abs(cur.x - target.x) < 1 &&
+                Math.abs(cur.y - target.y) < 1 &&
+                Math.abs(cur.k - target.k) < 0.001;
+            if (alreadyAtTarget) {
+                options?.onComplete?.();
+                return true;
+            }
         }
         let durationMs = options?.durationMs;
         if (!durationMs) {
@@ -221,7 +251,7 @@ export function useCanvasViewportController({
         }
         transitionViewportTo(target, {
             durationMs,
-            arc: options?.arc ?? true,
+            arc: zoomPolicy === "preserve" ? false : (options?.arc ?? true),
             viewportSize: size,
             onComplete: options?.onComplete,
         });

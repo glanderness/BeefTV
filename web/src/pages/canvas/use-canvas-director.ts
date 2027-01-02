@@ -34,6 +34,7 @@ type UseCanvasDirectorOptions = {
     connectionsRef: { current: CanvasConnection[] };
     getCanvasCenter: () => Position;
     focusNodesInView?: (targetNodes: CanvasNodeData[], maxScale?: number) => boolean;
+    followCanvasNodes?: (nodeIds: readonly string[], options?: { padding?: number; durationMs?: number; zoomPolicy?: "preserve" | "fit" }) => boolean;
     setNodes: Dispatch<SetStateAction<CanvasNodeData[]>>;
     setConnections: Dispatch<SetStateAction<CanvasConnection[]>>;
     setDirectorNodeId: Dispatch<SetStateAction<string | null>>;
@@ -110,6 +111,7 @@ export function useCanvasDirector({
     connectionsRef,
     getCanvasCenter,
     focusNodesInView,
+    followCanvasNodes,
     setNodes,
     setConnections,
     setDirectorNodeId,
@@ -597,7 +599,12 @@ export function useCanvasDirector({
             setConnections(nextConnections);
             pageUi.getState().setSelectedNodeIds(new Set([heroNode.id]));
             setDirectorNodeId(null);
-            if (focusNodesInView) {
+            if (followCanvasNodes) {
+                const focusIds = [latestDirector.id, ...exportedNodes.map((item) => item.id)];
+                requestAnimationFrame(() => {
+                    followCanvasNodes(focusIds, { zoomPolicy: "preserve", padding: 80, durationMs: 280 });
+                });
+            } else if (focusNodesInView) {
                 const focusTargets = [latestDirector, ...exportedNodes];
                 requestAnimationFrame(() => {
                     focusNodesInView(focusTargets, 1);
@@ -622,7 +629,7 @@ export function useCanvasDirector({
                 setExporting(false);
             }
         }
-    }, [connectionsRef, directorNodeId, focusNodesInView, message, mountedRef, nodesRef, pageUi, projectId, setConnections, setDirectorNodeId, setNodes]);
+    }, [connectionsRef, directorNodeId, focusNodesInView, followCanvasNodes, message, mountedRef, nodesRef, pageUi, projectId, setConnections, setDirectorNodeId, setNodes]);
 
     const createCloudPrevisDraft = useCallback((targetNodeId?: string, model: CloudPrevisModelId = "wand-vega-previs-1.0-flash") => {
         const resolvedId = targetNodeId || directorNodeId;

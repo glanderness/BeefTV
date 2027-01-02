@@ -381,7 +381,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
         if (wasEmpty) {
             window.requestAnimationFrame(() => fitCanvasContent());
         } else {
-            window.requestAnimationFrame(() => viewportController.focusCanvasImageNode(instantiated.groupId));
+            window.requestAnimationFrame(() => viewportController.followCanvasNodes([instantiated.groupId], { zoomPolicy: "preserve", padding: 80, durationMs: 260 }));
         }
         if (fallbackModelLabel) {
             message.warning(`未配置模板默认模型，已回退绑定「${fallbackModelLabel}」并清空不兼容参数；请核对节点设置后再运行`);

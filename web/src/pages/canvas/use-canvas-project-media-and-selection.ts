@@ -267,10 +267,10 @@ export function useCanvasProjectMediaAndSelection({
         // The new card can be beyond the right edge, especially with the assistant open.
         requestAnimationFrame(() => {
             if (selectedNodeIdsRef.current.has(plan.processor.id)) {
-                followCanvasNodes([plan.processor.id], { padding: 16, maxScale: Math.max(0.65, viewportRef.current.k), durationMs: 240 });
+                followCanvasNodes([plan.processor.id], { zoomPolicy: "preserve", padding: 64, durationMs: 240 });
             }
         });
-    }, [connectionsRef, followCanvasNodes, message, nodesRef, recoverAIUpscale, selectedNodeIdsRef, setConnections, setDialogNodeId, setNodes, setSelectedNodeIds, setToolbarNodeId, viewportRef]);
+    }, [connectionsRef, followCanvasNodes, message, nodesRef, recoverAIUpscale, selectedNodeIdsRef, setConnections, setDialogNodeId, setNodes, setSelectedNodeIds, setToolbarNodeId]);
 
     useEffect(() => {
         if (!projectLoaded) return;

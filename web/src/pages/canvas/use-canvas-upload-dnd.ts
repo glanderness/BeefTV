@@ -136,7 +136,7 @@ export function useCanvasUploadDnd({
     const reservations = useMemo(() => new Set<FileBatchLayout["area"]>(), [canvasId]);
     const [fileDropActive, setFileDropActive] = useState(false);
 
-    const handleUploadFiles = useCallback(async (files: File[], pastePosition?: Position, unreadable = 0) => {
+    const handleUploadFiles = useCallback(async (files: File[], pastePosition?: Position, unreadable = 0, options?: { skipFollow?: boolean }) => {
         const guard = createOwnedCanvasUploadGuard({
             lifetime,
             canvasId,
@@ -203,7 +203,7 @@ export function useCanvasUploadDnd({
         pageUi.getState().setSelectedNodeIds(new Set(createdIds));
         pageUi.getState().setSelectedConnectionId(null);
         pageUi.getState().setDialogNodeId(null);
-        if (pastePosition || supportedFiles.length > 1) onMediaPasted?.(createdIds);
+        if (!options?.skipFollow && (pastePosition || supportedFiles.length > 1)) onMediaPasted?.(createdIds);
         const failedCount = supportedFiles.length - createdIds.length;
         if (uploadTarget?.referenceToNodeId) {
             if (linkedReferenceCount) message.success(`已添加并连接 ${linkedReferenceCount} 张参考图`);
@@ -439,7 +439,7 @@ export function useCanvasUploadDnd({
         if (!droppedFiles.length) return;
         const position = screenToCanvas(event.clientX, event.clientY);
         if (droppedFiles.length > 1) {
-            void handleUploadFiles(droppedFiles, position);
+            void handleUploadFiles(droppedFiles, position, 0, { skipFollow: true });
             return;
         }
         const file = droppedFiles[0];
@@ -454,7 +454,7 @@ export function useCanvasUploadDnd({
             });
             return;
         }
-        void handleUploadFiles(droppedFiles, position);
+        void handleUploadFiles(droppedFiles, position, 0, { skipFollow: true });
     }, [createImageAssetNode, handleProjectChapterInsert, handleUploadFiles, message, nodesRef, pageUi, replaceNodeMedia, screenToCanvas, setConnections, setNodes]);
 
     const handleFileDragEnter = useCallback((event: DragEvent<HTMLDivElement>) => {
